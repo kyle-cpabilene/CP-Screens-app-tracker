@@ -54,8 +54,24 @@ function snapshot() {
 }
 
 function broadcastLive() {
+  writeLiveLock();
   const snap = snapshot();
   for (const w of allWindows()) w.webContents.send('live:update', snap);
+}
+
+// Tells the Claude connector which service is on air, so it won't edit it.
+let lastLock = '';
+function writeLiveLock() {
+  const onAir = !!live.serviceId && live.cueIndex >= 0; // a slide has been taken in this service
+  const key = `${live.serviceId}|${onAir}`;
+  const now = Date.now();
+  if (key === lastLock.split('@')[0] && now - Number(lastLock.split('@')[1]) < 60_000) return;
+  lastLock = `${key}@${now}`;
+  try {
+    fs.writeFileSync(path.join(store.dir, 'live-state.lock'), JSON.stringify({ serviceId: live.serviceId, onAir, at: now }));
+  } catch {
+    /* library folder not writable; connector just won't see the lock */
+  }
 }
 
 function broadcastLibrary() {
@@ -244,3 +260,10 @@ app.whenReady().then(async () => {
 });
 
 app.on('window-all-closed', () => app.quit());
+app.on('will-quit', () => {
+  try {
+    fs.rmSync(path.join(store.dir, 'live-state.lock'), { force: true });
+  } catch {
+    /* ignore */
+  }
+});

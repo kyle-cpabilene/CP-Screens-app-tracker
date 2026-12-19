@@ -250,8 +250,14 @@ function ServiceEditor({ svc, lib, isLive }: { svc: Service; lib: Library; isLiv
     items.splice(Math.max(0, Math.min(items.length, i + by)), 0, x);
     setS({ ...s, items });
   };
-  const addItem = (value: string) => {
+  const addItem = async (value: string) => {
     const [kind, ref] = value.split(':');
+    setAdd('');
+    if (kind === 'media') {
+      const file = await api.pickMedia();
+      if (file) setS({ ...s, items: [...s.items, { id: newId(), type: 'media', title: file.split('/').pop()!.replace(/\.[^.]+$/, ''), media: file }] });
+      return;
+    }
     let item: ServiceItem | undefined;
     if (kind === 'song') {
       const song = lib.songs.find((x) => x.id === ref)!;
@@ -262,7 +268,6 @@ function ServiceEditor({ svc, lib, isLive }: { svc: Service; lib: Library; isLiv
     } else if (kind === 'header') item = { id: newId(), type: 'header', title: 'Section' };
     else if (kind === 'placeholder') item = { id: newId(), type: 'placeholder', title: 'Item' };
     if (item) setS({ ...s, items: [...s.items, item] });
-    setAdd('');
   };
   return (
     <div className="form">
@@ -315,7 +320,7 @@ function ServiceEditor({ svc, lib, isLive }: { svc: Service; lib: Library; isLiv
                 ))}
               </select>
             ) : it.type === 'media' ? (
-              <span className="muted">{it.media?.split('/').pop()}</span>
+              <button onClick={async () => setItem(i, { media: (await api.pickMedia()) ?? it.media })}>Media: {it.media ? it.media.split('/').pop() : 'none'}</button>
             ) : (
               <span />
             )}
@@ -335,10 +340,11 @@ function ServiceEditor({ svc, lib, isLive }: { svc: Service; lib: Library; isLiv
           </div>
         ))}
         <div className="row" style={{ marginTop: 10 }}>
-          <select value={add} onChange={(e) => addItem(e.target.value)}>
+          <select value={add} onChange={(e) => void addItem(e.target.value)}>
             <option value="">Add an item…</option>
             <option value="header:">Section header</option>
             <option value="placeholder:">Blank item</option>
+            <option value="media:">Video or image…</option>
             <optgroup label="Songs">
               {lib.songs.map((x) => (
                 <option key={x.id} value={`song:${x.id}`}>
