@@ -218,3 +218,15 @@ Design responses: a simple Sunday "operator mode" separate from the full editing
 - **Later option:** a chat panel inside the app that calls the Claude API directly, for volunteers who don't use the Claude app. Needs an Anthropic API account and is billed per use.
 - **Safety rule:** Claude changes the plan being prepared, never what's live on screen. Changes show up as a draft you approve before service.
 - **Note:** Claude already has Planning Center access in this workspace, so it can read the plan and songs straight from PCO when building a service.
+
+## Two modes (decided)
+
+- **Full Mode** (staff, during the week): edit and build slides, songs, themes, looks and service plans. Import from Planning Center. Program by chatting with Claude.
+- **Simple Mode** (Sunday volunteer): click through a ready plan. No editing.
+
+Proposed Simple Mode details (to confirm):
+- Shows only today's service: the plan down the left, big slide thumbnails in the middle, a preview of the three screens, and large Clear buttons.
+- Next/previous by click, arrow keys, spacebar or a clicker.
+- Allowed: jump to any item, skip an item, send a short message to the stage screen, clear or blank the screens.
+- Not allowed: editing text, changing themes, deleting anything.
+- Switching to Full Mode needs a PIN. The app can open in Simple Mode on Sunday mornings.
