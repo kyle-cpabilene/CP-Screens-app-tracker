@@ -67,7 +67,11 @@ function App() {
   }, []);
 
   if (!lib || !settings || !snap || simple === null) return <div className="empty">Starting…</div>;
-  const reviewCount = lib.songs.filter((s) => s.review?.pending).length + lib.services.filter((s) => s.review?.pending).length + lib.presentations.filter((s) => s.review?.pending).length;
+  const toReview: Record<string, number> = {
+    songs: lib.songs.filter((s) => s.review?.pending).length,
+    services: lib.services.filter((s) => s.review?.pending).length,
+    presentations: lib.presentations.filter((s) => s.review?.pending).length,
+  };
 
   return (
     <div className="app">
@@ -80,7 +84,7 @@ function App() {
             {TABS.map(([id, label]) => (
               <button key={id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>
                 {label}
-                {id === 'songs' && reviewCount > 0 ? ` · ${reviewCount} to review` : ''}
+                {toReview[id] ? ` · ${toReview[id]} to review` : ''}
               </button>
             ))}
           </div>

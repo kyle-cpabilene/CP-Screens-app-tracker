@@ -239,3 +239,16 @@ Proposed Simple Mode details (to confirm):
 - **Playlists** become services; **themes and looks** are converted where they map cleanly and listed where they don't.
 - The repository is private. Song lyrics are covered by your CCLI license and must stay private.
 - **Getting the files here (to choose):** share the ProPresenter folder from the booth Mac through Remote Control (preferred), or zip the non-media files and upload them.
+
+## Build status (Dec 19, 2026)
+
+Built and tested off-site:
+
+- Three outputs (Audience, Stage, Livestream), with DeckLink output and a window fallback.
+- Full Mode and PIN-locked Simple Mode.
+- Song, presentation and service editors.
+- Planning Center import and re-sync.
+- ProPresenter importer.
+- Claude connector, with edits held for review and the on-air service locked.
+
+Still to check at church: DeckLink output on the real Duo 2, the ProPresenter import on the real library, live Planning Center calls, and the ATEM key. See [03-morning-setup.md](03-morning-setup.md).
