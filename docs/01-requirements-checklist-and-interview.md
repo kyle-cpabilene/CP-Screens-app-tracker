@@ -38,7 +38,7 @@ This document has two parts:
 ### B. What gets built (phased)
 
 **Phase 0: Foundations**
-- [ ] Pick the app platform (my recommendation: Electron + TypeScript + React, with a native DeckLink module), confirmed by your answers below.
+- [x] Pick the app platform: a native Mac app, our modified version of Churchfront Screens (Swift), with DeckLink output built in.
 - [ ] Project setup, build, tests, auto-update and crash logging.
 - [ ] Local library database (songs, presentations, media, themes, plans).
 

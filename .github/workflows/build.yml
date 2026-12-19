@@ -1,0 +1,27 @@
+name: Build
+
+# CP Screens: run by hand only (Actions tab, Run workflow). macOS runners use a lot of Actions minutes
+# on a private repository, so this never starts on its own.
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    # macOS 26: the app uses the macOS 26 SDK (SpeechAnalyzer for the guide track and lyric timing, behind
+    # @available checks), so the runner needs Xcode 26. The app still runs on macOS 14 and later.
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift version
+        run: |
+          xcodebuild -version
+          swift --version
+          xcrun --show-sdk-version
+      - name: Debug build (with self-tests)
+        run: swift build
+      - name: Self-tests (main regression suite, on a throwaway library)
+        run: LIMIT=600 zsh Tools/dev/run_selftests.sh
+      - name: Release build
+        run: swift build -c release
+      - name: App bundle
+        run: zsh Tools/make_app.sh debug

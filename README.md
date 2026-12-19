@@ -1,146 +1,119 @@
 # CP Screens
 
-The church's own presentation app for the booth Mac. It runs three screens through the Blackmagic DeckLink Duo 2:
+Our church's presentation app for the booth Mac. It shows lyrics, scripture, sermon slides, media and
+announcements on three screens: audience, stage confidence monitor and livestream. All three go out of a
+Blackmagic DeckLink Duo 2.
 
-| Screen | Output | What it shows |
-|---|---|---|
-| **Audience** | DeckLink SDI | Lyrics, sermon slides and announcements over backgrounds, plus the logo |
-| **Stage** | DeckLink SDI | Confidence monitor: lyrics with chords, the next slide, sermon notes, a timer, the clock and messages from the booth |
-| **Livestream** | DeckLink SDI → ATEM | Lower thirds and a lyric bar on a solid key color (green by default) for the ATEM chroma keyer |
+CP Screens is a modified version of Churchfront Screens (Apache License 2.0; see [NOTICE](NOTICE)). Churchfront
+LLC doesn't make, endorse or support it. Our changes are listed in [CHANGELOG.md](CHANGELOG.md) under
+"CP Screens". The main change: our build includes DeckLink output.
 
-It pulls services from **Planning Center**, imports the existing **ProPresenter** library, and lets **Claude** build services from a chat. Volunteers get **Simple Mode**: one service, big buttons, nothing they can break. Full Mode is PIN-locked.
+## Booth
 
-- **Setting it up at church:** [docs/03-morning-setup.md](docs/03-morning-setup.md)
-- **Requirements and decisions:** [docs/01-requirements-checklist-and-interview.md](docs/01-requirements-checklist-and-interview.md)
-- **ProPresenter import:** [docs/02-propresenter-import-instructions.md](docs/02-propresenter-import-instructions.md)
-
-## Running the show
-
-**Show** tab: choose the service, then click any slide, or use the keys below.
-
-| Key | Action |
+| | |
 |---|---|
-| Space, → , ↓, Page Down | Next slide (moves on to the next item at the end) |
-| ←, ↑, Page Up | Previous slide |
-| F1 | Clear words (the background stays) |
-| F2 | Clear background |
-| F3 | Clear all |
-| F4 | Logo |
-| B | Black |
+| Mac | M4 Mac mini, 16 GB, macOS Tahoe 26 |
+| Card | DeckLink Duo 2 in a Thunderbolt PCIe chassis |
+| SDI out 1 | Audience screen |
+| SDI out 2 | Stage confidence monitor: chords, lyrics, sermon notes, clock |
+| SDI out 3 | Livestream lower thirds, into the ATEM |
+| SDI out 4 | Optional: the livestream's key signal, if the ATEM uses fill and key instead of a chroma key |
 
-A wireless presenter clicker works too, because it sends Page Up and Page Down.
+To set it up, follow [docs/03-morning-setup.md](docs/03-morning-setup.md) step by step.
 
-The stage message box sends a red banner to the stage screen only. The timer counts down on the stage screen.
+## What it does
 
-## Looks, macros and MIDI
+- **Services:** songs, sermons, scripture and announcements in a service order, with arrangements, chord charts
+  and notes. Planning Center plans import directly, and the KJV Bible is built in.
+- **Screens and looks:** each screen shows its own layers (media, slide, announcements, overlays, messages). A
+  look decides what each screen shows. For example, the stream gets lower thirds while the room gets full-screen
+  lyrics.
+- **Stage display:** the current and next slide, chords, notes, clock and timers, for the band and the pastor.
+- **Outputs:** the DeckLink Duo 2 (fill and key included), plus displays and NDI.
+- **Show mode for volunteers:** a simple panel for Sunday. Edit mode is for building the service during the week.
+  Setup mode is where the patch bay lives.
+- **Macros and MIDI:** buttons that run several commands, a MIDI note map, Lightkey, OSC, RossTalk and HTTP
+  control, and a web remote for phones.
+- **Claude:** a connector lets Claude build a Sunday (songs, sermon slides from the pastor's notes, the service
+  order, looks) and run the screens when asked. Every change can be undone.
+- **Bringing the old library over:** imports ProPresenter 7 and 6 libraries and playlists, Keynote, SongSelect,
+  ChordPro and plain text. See [docs/02-propresenter-import-instructions.md](docs/02-propresenter-import-instructions.md).
 
-**Looks** decide which layers each screen shows. Switching a look changes all three screens at once.
+## Building on the Mac
 
-| Screen | Layers |
-|---|---|
-| **Audience** | Screen on, words, backgrounds and video, lower thirds |
-| **Livestream** | Graphics on, lyric bar, lower thirds, or *send the audience picture instead* (for a video or baptism the stream should see in full, with no key) |
-| **Stage** | Screen on, lyrics and slide text, chords, next slide, speaker notes. The clock, timer and messages always show. |
+This needs Xcode 26 from the App Store. Open it once to accept the license. The app can't be built on Linux or
+Windows.
 
-The starter looks are Normal, Sermon (no lyric bar on the stream), Video to stream, and Walk-in / out.
+1. **DeckLink SDK headers.** Download the **Desktop Video SDK** from
+   [blackmagicdesign.com/developer](https://www.blackmagicdesign.com/developer/) (it asks you to fill in a short form)
+   and unzip it. Then run this with the folder you unzipped:
 
-**Macros** are buttons with steps that run in order:
+   ```bash
+   Tools/install_decklink_sdk.sh ~/Downloads/"Blackmagic DeckLink SDK 15.0"
+   ```
 
-- switch look
-- send MIDI (note on or off, control change, program change; any channel)
-- clear words, background or all
-- logo or black on and off
-- set the stage message
-- start or stop the stage timer
-- wait
+   The headers belong to Blackmagic, so git ignores them.
+2. **Desktop Video driver.** Install it from [blackmagicdesign.com/support](https://www.blackmagicdesign.com/support/),
+   allow its system extension in System Settings > Privacy & Security, then restart.
+3. **Build:**
 
-Run a macro from its button on the Show tab. Tick *Button in Simple Mode* to give volunteers that button too. Macros also fire automatically when a slide goes live, if you attach them:
+   ```bash
+   Tools/make_app.sh release
+   ```
 
-- **to a service item**: they fire on its first slide, for example "Sermon" on the message
-- **to a song section**: they fire whenever that section starts, in every service, for example Chorus → "Lights: Chorus"
-- **to a presentation slide**, for example the offering slide → "Lights: Offering"
+   This makes `Release/CP Screens.app`. Drag it to Applications.
 
-**MIDI** goes out through macOS CoreMIDI, so these all work:
+Without the SDK headers the app still builds and runs, but DeckLink screens say output isn't built in.
 
-- the **IAC Driver**, to reach a lighting app or Resolume on the same Mac
-- USB MIDI interfaces
-- network MIDI
-
-Set the default port in **Macros & Looks → MIDI**. A step can also name its own port. The MIDI panel has a test note and shows a log of everything sent.
-
-**ProPresenter macros come across in the import:**
-
-- MIDI steps keep their channel, note and velocity, and the name of the MIDI device they sent to.
-- Audience looks become looks.
-- Delays become waits.
-- Macros on slides stay attached. For songs, macros on a section's first slide become section macros.
-- Steps CP Screens can't do (stage layouts, props, other devices) are listed in the import report.
-
-## Where things live
-
-- **Library:** `~/Documents/CP Screens` holds songs, presentations, services, `media-catalog.json`, `show.json` (looks, macros and MIDI) and `settings.json`, all as JSON files. Back up this folder. To use a different folder, set the `CP_SCREENS_LIBRARY` environment variable.
-- **Songs** are ChordPro text: `[G]Amazing [C]grace`, section names on their own line, and a blank line between slides. Chords show only on the stage screen. Songs are transposed to the key set for each service.
-- **Media** stays wherever it already is, such as the ProPresenter media bin. CP Screens only links to it.
-- **The library is not in git**, because song lyrics are CCLI-licensed.
-
-## Claude connector
-
-Claude can read and edit the library through a local MCP server:
-
-- It can list, create and edit services, songs and presentations.
-- It can search the media catalog.
-- It can import Planning Center plans.
-
-Every change Claude makes appears in the app with a yellow **Review** bar and a "Looks good" button. Claude can never change what is on screen. It is also blocked from editing the service that is on air, meaning the service a slide has been taken from.
-
-**Claude Desktop:** in Settings → Developer → Edit Config, add this to `claude_desktop_config.json`:
-
-```json
-{
-  "mcpServers": {
-    "cp-screens": {
-      "command": "/opt/homebrew/bin/node",
-      "args": ["/Users/<you>/CP-Screens-app-tracker/dist/main/mcp/stdio.js"]
-    }
-  }
-}
-```
-
-Use the output of `which node` for `command` and your real clone path in `args`. Restart Claude Desktop afterwards.
-
-**Claude Code**, run in the clone folder:
+To try changes on a throwaway library, so the real one is never touched:
 
 ```bash
-claude mcp add cp-screens -- node "$PWD/dist/main/mcp/stdio.js"
+CUESCREENS_LIBRARY=/tmp/screens-test "$(swift build --show-bin-path)/CueScreens"
 ```
 
-Things you can ask Claude:
+Self-tests are in `Tools/dev/run_selftests.sh`. The GitHub build (`.github/workflows/build.yml`) runs only when it's
+started by hand from the Actions tab, because macOS runners use a lot of Actions minutes.
 
-- "Import this Sunday's plan from Planning Center and tell me what's missing."
-- "Make the sermon slides for 'Open Doors' from these notes, with a lower third for Pastor Mike."
-- "Do Way Maker in A, and end with the chorus twice."
-- "Make a 'Lights: Communion' macro that sends note 12 on channel 2 and switches to the Sermon look, and put it on the communion item."
+## Library
 
-## Development
+The library lives in `~/Documents/CP Screens`; to use another folder, pick it in Settings > Library and Backups.
+Song lyrics are covered by the church's CCLI license, so the library stays on the Mac and out of this repository.
+Media files are never committed.
 
-```bash
-npm install          # on a Mac this also builds the DeckLink module
-npm start            # build and run
-npm test             # unit tests
-npm run typecheck
-npm run package:mac  # build a .app into release/
-```
+## Connecting Claude
 
-The code is laid out like this:
+The connector (`cuescreens-mcp`) is a small local server. It passes Claude's requests to the running app on the
+same Mac and never talks to other computers.
 
-| Folder | Contents |
+- **Claude desktop:** in CP Screens, go to Settings > Connections > Add to Claude. Or run `Tools/make_mcpb.sh` and
+  open `Connector/CueScreens.mcpb`.
+- **Claude Code:** build it with the command below, then add the binary as a stdio server named `cp-screens`.
+
+  ```bash
+  swift build -c release --product cuescreens-mcp
+  ```
+
+Before deleting anything, starting a stream, or letting a macro or slide send to a new device or web address, the
+app asks the operator first.
+
+## Project layout
+
+| Folder | What |
 |---|---|
-| `src/core` | Models, ChordPro, the show logic (`deck.ts`), the library store, the Planning Center client and the ProPresenter importer. Plain TypeScript, unit-tested. |
-| `src/main` | The Electron main process: windows, IPC, outputs, DeckLink output through [macadam](https://github.com/Streampunk/macadam), and MIDI out through a hidden Web MIDI window (`midi.ts`). |
-| `src/renderer` | The React operator UI (`operator.html`) and the output screens (`output.html?screen=audience`, `stage` and `livestream`). |
-| `src/mcp` | The Claude connector. |
-| `proto/` | ProPresenter 7 protobuf definitions (MIT, from the community ProPresenter7-Proto project). |
+| `Sources/CueScreens` | The app (SwiftUI and AppKit): Model, Engine, Render, Output, Control, Sync, Import, Assistant, UI. |
+| `Sources/CueScreens/SelfTests` | Self-tests, compiled into debug builds only. |
+| `Sources/CueScreensMCP` | The Claude connector. |
+| `Sources/DeckLinkBridge` | Blackmagic output, built when the SDK headers are in `Vendor/DeckLinkSDK/include`. |
+| `Sources/NDIBridge` | NDI in and out, loaded at run time. |
+| `Tools` | Build and packaging scripts ([Tools/README.md](Tools/README.md)). |
+| `docs` | Our requirements, import and booth setup notes. |
 
-How DeckLink output works: each screen renders in an offscreen Electron window at the output resolution. Every painted frame, in BGRA, is sent to its DeckLink output with macadam's `displayFrame`. If macadam isn't built, or a device can't be opened, that screen opens as a normal window instead, and Settings shows why.
+The module and executable are still named `CueScreens`, the upstream working name. Keeping it makes later
+upstream fixes easier to bring in.
 
-`npm install` runs `scripts/build-decklink.js`, which fixes a compile error in macadam 2.0.18 with current Node and Electron headers and then rebuilds it for Electron. Run it again with `npm run rebuild:decklink`.
+## License
+
+Apache 2.0. See [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Churchfront is a registered trademark of Churchfront
+LLC, and ProPresenter is a registered trademark of Renewed Vision, LLC. Blackmagic Design, DeckLink and ATEM are
+trademarks of Blackmagic Design, and Planning Center and CCLI are trademarks of their owners. They are named only
+to say what CP Screens works with.
