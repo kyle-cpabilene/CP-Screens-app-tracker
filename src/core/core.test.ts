@@ -171,6 +171,6 @@ describe('store', () => {
     expect(store.get<Song>('songs', song.id)?.key).toBe('G');
     expect(store.remove('songs', song.id)).toBe(true);
     expect(new LibraryStore(dir).load().songs).toHaveLength(0);
-    expect(store.loadSettings().outputs.audience.kind).toBe('window');
+    expect(store.loadSettings().outputs.audience.kind).toBe('decklink');
   });
 });

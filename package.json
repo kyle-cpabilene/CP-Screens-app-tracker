@@ -14,7 +14,9 @@
     "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit",
     "mcp": "node dist/main/mcp/stdio.js",
     "package:mac": "npm run build && electron-builder --mac",
-    "import:propresenter": "npm run build:main && node dist/main/cli/import-propresenter.js"
+    "import:propresenter": "npm run build:main && node dist/main/cli/import-propresenter.js",
+    "rebuild:decklink": "electron-rebuild -f -w macadam",
+    "postinstall": "node -e \"process.platform==='darwin'||process.exit(0)\" && electron-rebuild -f -w macadam || echo DeckLink module not built: outputs will use windows"
   },
   "build": {
     "appId": "org.cpabilene.cpscreens",
@@ -45,6 +47,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electron/rebuild": "^4.2.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

@@ -43,9 +43,11 @@ export function defaultSettings(): Settings {
     churchName: 'Our Church',
     videoMode: '1080p2997',
     outputs: {
-      audience: { kind: 'window', display: 1, deckLinkDevice: 0 },
-      stage: { kind: 'window', display: 2, deckLinkDevice: 1 },
-      livestream: { kind: 'window', display: 3, deckLinkDevice: 2 },
+      // DeckLink Duo 2 connectors 1-3. If the DeckLink module isn't available
+      // these fall back to windows on displays 2-4.
+      audience: { kind: 'decklink', display: 1, deckLinkDevice: 0 },
+      stage: { kind: 'decklink', display: 2, deckLinkDevice: 1 },
+      livestream: { kind: 'decklink', display: 3, deckLinkDevice: 2 },
     },
     themeId: 'default',
     themes: [structuredClone(defaultTheme)],
