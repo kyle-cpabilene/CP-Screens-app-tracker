@@ -6,7 +6,7 @@ CP Screens is not made, endorsed or supported by Churchfront LLC. Our changes
 file type identifiers, Claude connector name, library folder name, app icon
 and toolbar mark; the DeckLink SDK install helper and setup docs; release
 signing settings; manual-only CI; and a background colour for each screen (for
-the ATEM chroma key). Code we changed in behaviour is marked with "CP Screens:"
+the ATEM chroma key); and importing ProPresenter macros and looks. Code we changed in behaviour is marked with "CP Screens:"
 comments; the name and identifier changes run through many files and are
 listed in CHANGELOG.md.
 

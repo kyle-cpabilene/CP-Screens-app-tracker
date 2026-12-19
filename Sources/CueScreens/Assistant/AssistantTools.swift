@@ -417,6 +417,7 @@ enum AssistantTools {
                 let r = await Importer.run([workspace ? path.appendingPathComponent("Libraries") : path])
                 let playlists = workspace ? await ProPresenterPlaylists.importPlaylists(workspace: path) : []
                 var out: [String: Any] = ["added": r.added, "skipped_already_in_library": r.skipped, "failed": r.failed]
+                if !r.notes.isEmpty { out["notes"] = r.notes }   // CP Screens: ProPresenter macros and looks, and what didn't come over
                 if workspace { out["workspace"] = path.lastPathComponent; out["playlists"] = playlists }
                 return Outcome(text: json(out),
                                summary: "Imported \(r.added.count), skipped \(r.skipped.count)" + (r.failed.isEmpty ? "" : ", \(r.failed.count) failed")

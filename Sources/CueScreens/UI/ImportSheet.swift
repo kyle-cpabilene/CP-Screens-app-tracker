@@ -90,7 +90,28 @@ enum Importer {
                 r.failed.append("\(url.lastPathComponent): \(error.localizedDescription)")
             }
         }
+        // CP Screens: a ProPresenter workspace, or a folder inside it, brings its macros and looks too.
+        for w in proPresenterWorkspaces(in: rest) { r.notes += ProPresenterMacros.importInto(workspace: w) }
         return r
+    }
+
+    /// CP Screens: the ProPresenter workspaces the chosen folders are, or are inside
+    /// (its Libraries folder, or one library in it).
+    static func proPresenterWorkspaces(in urls: [URL]) -> [URL] {
+        let fm = FileManager.default
+        func isWorkspace(_ u: URL) -> Bool {
+            fm.fileExists(atPath: u.appendingPathComponent("Configuration/Macros").path)
+                || fm.fileExists(atPath: u.appendingPathComponent("Configuration/Workspace").path)
+        }
+        var out: [URL] = []
+        for url in urls {
+            var u = url.standardizedFileURL
+            for _ in 0..<3 {
+                if isWorkspace(u) { if !out.contains(u) { out.append(u) }; break }
+                u = u.deletingLastPathComponent()
+            }
+        }
+        return out
     }
 
     /// One line for the operator: what came in.

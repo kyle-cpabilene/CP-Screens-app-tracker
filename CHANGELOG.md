@@ -22,6 +22,8 @@ Forked from Churchfront Screens 0.2.0 (Apache License 2.0).
 ### Added
 - A background colour for each screen (Setup, the screen's Background; `background` in set_screen). Key green keeps a
   chroma keyed stream green when nothing is up, where it used to go black.
+- ProPresenter macros and looks come over with a ProPresenter folder (Configuration/Macros and Workspace): look
+  changes, MIDI notes, clears and macro calls, and the macro links on slides. A macro that calls itself is skipped.
 - `Tools/install_decklink_sdk.sh`, which copies the DeckLink SDK headers in so builds have DeckLink output.
 - `docs/` booth setup for the DeckLink Duo 2 and the ATEM.
 

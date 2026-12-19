@@ -161,6 +161,11 @@ enum ProPresenterImport {
                 }
             } else if type == 2 || a.has(20) {
                 if s.media == nil, let ref = media.resolve(a.message(20)) { s.media = ref }
+            } else if let call = a.message(40), a.bool(6) ?? false,
+                      let u = call.at(1, 1)?.string(1), let id = UUID(uuidString: u) {
+                // CP Screens: a macro on the slide (40.1.1 its uuid). Macros keep ProPresenter's uuid when
+                // imported (ProPresenterMacros), so this runs that one; before then it does nothing.
+                if !s.actions.contains(.macro(id)) { s.actions.append(.macro(id)) }
             }
         }
         s.label = nonEmpty(label) ?? (s.elements.isEmpty ? cueName : "")

@@ -23,6 +23,7 @@ enum BugfixSelfTest {
             await clearStopsRuns(check)
             httpQuery(check)
             clearMediaKeepsAudio(check)
+            proPresenterMacros(check)   // CP Screens
             lenientDecoding(check)
             replaceByName(check)
             storeFailures(check)
@@ -822,6 +823,57 @@ enum BugfixSelfTest {
         check("cp.screenBackgroundRoundTrip", greenBack?.background == RGBA(r: 0, g: 1, b: 0))
         let oldShow = try? JSONDecoder().decode(ScreenConfig.self, from: Data(#"{"name":"Old"}"#.utf8))
         check("cp.screenBackgroundDefaultBlack", oldShow != nil && oldShow?.background == nil)
+    }
+
+    /// CP Screens: ProPresenter macros and looks, from files built field by field here (no real show files).
+    private static func proPresenterMacros(_ check: (String, Bool) -> Void) {
+        enum F { case v(Int), s(String), m([UInt8]), f(Float) }
+        func pb(_ fields: [(Int, F)]) -> [UInt8] {
+            var out: [UInt8] = []
+            func varint(_ x: UInt64) { var x = x; repeat { var b = UInt8(x & 0x7f); x >>= 7; if x > 0 { b |= 0x80 }; out.append(b) } while x > 0 }
+            for (n, f) in fields {
+                switch f {
+                case .v(let x): varint(UInt64(n << 3)); varint(UInt64(x))
+                case .s(let t): let b = Array(t.utf8); varint(UInt64(n << 3 | 2)); varint(UInt64(b.count)); out += b
+                case .m(let b): varint(UInt64(n << 3 | 2)); varint(UInt64(b.count)); out += b
+                case .f(let x): varint(UInt64(n << 3 | 5)); withUnsafeBytes(of: x.bitPattern.littleEndian) { out += $0 }
+                }
+            }
+            return out
+        }
+        func uuid(_ u: String) -> F { .m(pb([(1, .s(u))])) }
+        func ref(_ u: String) -> F { .m(pb([(1, .m(pb([(1, uuid(u))])))])) }
+        let macroID = "11111111-2222-3333-4444-555555555555", lookID = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
+        let main = "0A000000-0000-0000-0000-000000000001", stream = "0A000000-0000-0000-0000-000000000002"
+
+        // A look: the stream shows only the slide; the audience shows media and slide.
+        let workspace = PBMessage(bytes: pb([
+            (1, .m(pb([(1, .s("Main Audience")), (2, .v(1)), (7, uuid(main))]))),
+            (1, .m(pb([(1, .s("Livestream")), (2, .v(1)), (7, uuid(stream))]))),
+            (1, .m(pb([(1, .s("Stage display")), (2, .v(2)), (7, uuid("0A000000-0000-0000-0000-000000000003"))]))),
+            (2, .m(pb([(1, uuid(lookID)), (2, .s("Sermon")),
+                       (3, .m(pb([(1, uuid(main)), (4, .v(1)), (7, .v(1))]))),
+                       (3, .m(pb([(1, uuid(stream)), (7, .v(1))])))]))),
+        ]))
+        let ours = [ScreenConfig(name: "Audience", role: .audience), ScreenConfig(name: "Stream", role: .audience), ScreenConfig(name: "Stage", role: .stage)]
+        let looks = ProPresenterMacros.looks(workspace, screens: ours).0
+        check("cp.ppLookRead", looks.count == 1 && looks.first?.id == UUID(uuidString: lookID) && looks.first?.name == "Sermon")
+        check("cp.ppLookStreamSlideOnly", looks.first?.look(for: ours[1].id).layers == [.slide])
+        check("cp.ppLookAudienceMediaSlide", looks.first?.look(for: ours[0].id).layers == [.media, .slide])
+
+        // A macro: a look, a MIDI note to LightKey, a disabled clear, and a call to itself.
+        let macro = PBMessage(bytes: pb([
+            (1, uuid(macroID)), (2, .s("SONG 1")), (3, .m(pb([(1, .f(1)), (2, .f(0)), (3, .f(0))]))),
+            (4, .m(pb([(6, .v(1)), (37, ref(lookID))]))),
+            (4, .m(pb([(6, .v(1)), (32, .m(pb([(1, .m(pb([(2, .s("LightKey"))]))), (5, .m(pb([(2, .v(1)), (3, .v(3)), (4, .v(1))])))])))]))),
+            (4, .m(pb([(26, .m(pb([])))]))),
+            (4, .m(pb([(6, .v(1)), (40, ref(macroID))]))),
+        ]))
+        let (m, notes) = ProPresenterMacros.macro(macro, looks: [UUID(uuidString: lookID)!])
+        check("cp.ppMacroSteps", m?.actions == [.setLook(UUID(uuidString: lookID)!),
+                                                 .sendMIDI(port: "LightKey", kind: .noteOn, channel: 1, number: 3, value: 1)])
+        check("cp.ppMacroSelfCallSkipped", notes.count == 1 && notes[0].contains("same macro"))
+        check("cp.ppMacroColor", m?.color == RGBA(r: 1, g: 0, b: 0))
     }
 
     private static func vocalFollower(_ check: (String, Bool) -> Void) {

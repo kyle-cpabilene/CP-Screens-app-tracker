@@ -16,10 +16,25 @@ ProPresenter's folders.
 You'll get songs and presentations with their groups, arrangements, slide text, notes, CCLI details and
 background media, plus playlists. Media files stay where they are on the Mac.
 
+## Macros and looks
+
+Choose the whole ProPresenter folder (or its Libraries folder) and its macros and looks come over too, from
+`Configuration/Macros` and `Configuration/Workspace`:
+
+- **Looks:** which layers each screen shows. ProPresenter's "Main Audience" screen maps to CP Screens' first
+  audience screen, and "Livestream" to the screen with "stream" in its name. A screen with the same name as a
+  ProPresenter screen follows that one. Stage screens aren't part of a look. Lower third templates in a look don't
+  come over; choose them in the look.
+- **Macros:** look changes, MIDI notes (to LightKey, on the same channel and note), clears and macros that run other
+  macros. Stage layout, slide destination and media steps don't come over; the import lists each one.
+- **Slides that run a macro** keep that link, so a song slide still fires its lighting cue.
+
+A macro or look already in CP Screens (from an earlier import) is left alone, so importing again never undoes your
+changes. A macro that runs itself is skipped (ProPresenter's "SONG 3" did this), since it would never stop.
+
 ## Not brought over
 
-ProPresenter macros and looks don't come over. Set those up again in CP Screens (Show, Looks, and the macro
-panel), or ask Claude to build them from a list.
+Stage layouts, props and ProPresenter's screen setup. Set those up in CP Screens.
 
 ## Rules
 

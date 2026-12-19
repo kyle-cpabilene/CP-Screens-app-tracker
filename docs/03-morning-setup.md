@@ -124,7 +124,11 @@ Show mode has no PIN in this version. Volunteers can switch to Edit mode from th
   Driver**, and tick **Device is online**. Pick the same IAC bus in the lighting app.
 - [ ] **A console or another computer:** use a USB MIDI interface, or a network MIDI session in Audio MIDI Setup.
 - [ ] In **Setup** mode, under MIDI, choose the output. Make a test macro with a MIDI note and run it.
-- [ ] Rebuild the ProPresenter lighting macros as CP Screens macros, since they don't import.
+- [ ] The ProPresenter lighting macros (PRE SERVICE, SONG 1 to 4, SERMON Lights, video, Next light Cue) come over
+  with the library and send to a MIDI port named **LightKey**. Run one and check that LightKey reacts. If the port
+  has another name on this Mac, the log says "no destination named LightKey": change the port in each macro.
+- [ ] Open each imported look and check the screens, especially Sermon. In ProPresenter, Sermon showed only media
+  on Main Audience and only the slide on Livestream.
 
 ## 12. Connect Claude (optional)
 
