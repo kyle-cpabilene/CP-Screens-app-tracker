@@ -196,3 +196,17 @@ Answer whatever you can; "not sure" is a fine answer. Questions are in order of 
 - **SDI outputs:** three are used: Audience screen, Stage display, Livestream. The fourth connector is free.
 - **Livestream:** the Livestream SDI goes into an ATEM switcher, which chroma keys it over the cameras. The app draws lower thirds on a solid key color (color to be set in the app). Key+fill on the free 4th connector stays a later option.
 - **Why build it:** to save the cost of commercial presentation software, and to customize it to fit our church's specific needs.
+- **Main pain point:** our current software is a juggernaut to train volunteers on. Ease of training is the top customization goal.
+
+## What ProPresenter reviewers complain about (to design against)
+
+From a web review of Capterra, G2, Software Advice and forum posts (December 2026). Overall ratings are high (about 4.6/5), so these are the minority complaints, but they line up with our own pain point.
+
+1. **Crashes and instability**, sometimes mid-service, and updates that broke things. The most common complaint.
+2. **Slow and heavy**: lag, slow loading, high resource use.
+3. **Hard to learn**: overwhelming for new volunteers; version 7 moved and renamed features; the shared library is hard to find things in.
+4. **Subscription cost**: too expensive for smaller churches; people prefer paying once.
+5. **Weak collaboration**: several people editing a playlist can conflict.
+6. **Features lost between versions** (for example, drawing on slides).
+
+Design responses: a simple Sunday "operator mode" separate from the full editing mode; stability first (outputs keep running even if the editor has a problem); no forced update right before service; one place to find things (the service plan from Planning Center); no subscription.
