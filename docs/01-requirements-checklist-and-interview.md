@@ -210,3 +210,11 @@ From a web review of Capterra, G2, Software Advice and forum posts (December 202
 6. **Features lost between versions** (for example, drawing on slides).
 
 Design responses: a simple Sunday "operator mode" separate from the full editing mode; stability first (outputs keep running even if the editor has a problem); no forced update right before service; one place to find things (the service plan from Planning Center); no subscription.
+
+## Claude integration (requested)
+
+- **Ask:** program each service by chatting with Claude in plain language ("build Sunday's service from Planning Center, use the blue lyric theme, add the baptism video after the second song").
+- **Proposed approach (to confirm):** the app includes a built-in **MCP connector**, so Claude (in the Claude desktop app on the booth Mac, or Claude Code) can read and edit the app's library, songs, themes and service playlists. It runs on your existing Claude plan, so there's no separate API bill.
+- **Later option:** a chat panel inside the app that calls the Claude API directly, for volunteers who don't use the Claude app. Needs an Anthropic API account and is billed per use.
+- **Safety rule:** Claude changes the plan being prepared, never what's live on screen. Changes show up as a draft you approve before service.
+- **Note:** Claude already has Planning Center access in this workspace, so it can read the plan and songs straight from PCO when building a service.
