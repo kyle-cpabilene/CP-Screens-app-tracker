@@ -1,0 +1,58 @@
+{
+  "name": "cp-screens",
+  "productName": "CP Screens",
+  "version": "0.1.0",
+  "description": "Church presentation software: audience, livestream and stage screens with Planning Center and Claude.",
+  "private": true,
+  "main": "dist/main/main/index.js",
+  "scripts": {
+    "build:main": "tsc -p tsconfig.main.json",
+    "build:renderer": "vite build",
+    "build": "npm run build:main && npm run build:renderer",
+    "start": "npm run build && electron .",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit",
+    "mcp": "node dist/main/mcp/stdio.js",
+    "package:mac": "npm run build && electron-builder --mac",
+    "import:propresenter": "npm run build:main && node dist/main/cli/import-propresenter.js"
+  },
+  "build": {
+    "appId": "org.cpabilene.cpscreens",
+    "files": [
+      "dist/**",
+      "proto/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "proto",
+        "to": "proto"
+      }
+    ],
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.video"
+    }
+  },
+  "optionalDependencies": {
+    "macadam": "^2.0.18"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "protobufjs": "^8.8.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}
