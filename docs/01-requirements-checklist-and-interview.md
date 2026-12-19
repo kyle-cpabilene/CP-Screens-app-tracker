@@ -230,3 +230,12 @@ Proposed Simple Mode details (to confirm):
 - Allowed: jump to any item, skip an item, send a short message to the stage screen, clear or blank the screens.
 - Not allowed: editing text, changing themes, deleting anything.
 - Switching to Full Mode needs a PIN. The app can open in Simple Mode on Sunday mornings.
+
+## Starting library: import from ProPresenter (requested)
+
+- **Ask:** bring the current ProPresenter library (songs, presentations, playlists, media bin, themes) in as the starting library, to keep building on.
+- **Songs and presentations** (`.pro` files) get converted to CP Screens' own open song format: sections, arrangement order, lyrics, and chords where ProPresenter has them. Missing chords can come from Planning Center chord charts.
+- **Media bin:** video and image files stay on the Mac (too large for git). The import builds a catalog of them (folders, names, length, location) and links them to the slides that use them.
+- **Playlists** become services; **themes and looks** are converted where they map cleanly and listed where they don't.
+- The repository is private. Song lyrics are covered by your CCLI license and must stay private.
+- **Getting the files here (to choose):** share the ProPresenter folder from the booth Mac through Remote Control (preferred), or zip the non-media files and upload them.
