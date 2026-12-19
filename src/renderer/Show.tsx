@@ -39,6 +39,9 @@ export function Show({ snap, lib, simple }: { snap: Snapshot; lib: Library; simp
 
   const service = lib.services.find((s) => s.id === live.serviceId);
   const d = deck[selected];
+  const show = lib.show;
+  const macroName = (id: string) => show?.macros.find((m) => m.id === id);
+  const buttons = (show?.macros ?? []).filter((m) => !simple || m.simple);
 
   return (
     <div className={`show ${simple ? 'simple' : ''}`}>
@@ -78,6 +81,31 @@ export function Show({ snap, lib, simple }: { snap: Snapshot; lib: Library; simp
       </div>
 
       <div className="col">
+        {show && (
+          <div className="looks-bar">
+            {!simple && (
+              <div className="row wrap">
+                <span className="muted small">Look</span>
+                {show.looks.map((l) => (
+                  <button key={l.id} className={`chip ${snap.look.id === l.id ? 'on' : ''}`} style={{ '--chip': l.color ?? '#3b82f6' } as React.CSSProperties} onClick={() => void api.dispatch({ type: 'look', lookId: l.id })}>
+                    {l.name}
+                  </button>
+                ))}
+              </div>
+            )}
+            {simple && <span className="muted small">Look: {snap.look.name}</span>}
+            {buttons.length > 0 && (
+              <div className="row wrap">
+                <span className="muted small">Macros</span>
+                {buttons.map((m) => (
+                  <button key={m.id} className="macro" style={{ '--chip': m.color ?? '#64748b' } as React.CSSProperties} onClick={() => void api.runMacro(m.id)}>
+                    {m.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         {d ? (
           <>
             <div className="section-head">
@@ -94,6 +122,18 @@ export function Show({ snap, lib, simple }: { snap: Snapshot; lib: Library; simp
                       <span>{c.label}</span>
                       <span>{j + 1}</span>
                     </div>
+                    {!!c.macroIds?.length && (
+                      <div className="cue-macros">
+                        {c.macroIds.map((id) => {
+                          const m = macroName(id);
+                          return (
+                            <span key={id} style={{ '--chip': m?.color ?? '#64748b' } as React.CSSProperties}>
+                              {m?.name ?? 'missing macro'}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
                     <div className="body">{c.kind === 'media' ? `▶ ${c.media?.split('/').pop()}` : c.kind === 'blank' ? <span className="muted">Clears the words{c.notes ? ` · ${c.notes}` : ''}</span> : c.lines.map(stripChords).join('\n')}</div>
                   </button>
                 );
@@ -121,7 +161,7 @@ export function Show({ snap, lib, simple }: { snap: Snapshot; lib: Library; simp
           <div className="preview">
             <span className="tag">LIVESTREAM</span>
             <span className="status">{snap.outputs.livestream}</span>
-            <ScreenView screen="livestream" view={snap.view} theme={snap.theme} />
+            <ScreenView screen="livestream" view={snap.view} theme={snap.theme} logo={snap.logo} />
           </div>
         </div>
         <div className="row">

@@ -4,6 +4,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { importProPresenter, protoRoot, textWithChords, urlToPath } from './propresenter';
 import { rtfToText } from './rtf';
+import { applyImport } from './importer';
+import { LibraryStore } from './store';
 
 const PROTO = path.resolve(__dirname, '../../proto');
 
@@ -126,5 +128,90 @@ describe('propresenter import', () => {
 
     const blue = r.media.find((m) => m.path === '/Media/blue.mp4');
     expect(blue).toMatchObject({ folder: 'Backgrounds', type: 'video', usedBy: ['Morning Light'] });
+  });
+
+  it('imports macros with MIDI, looks, and the macros on slides', () => {
+    const enc = (type: string, obj: any) => {
+      const T = protoRoot(PROTO).lookupType(type);
+      return T.encode(T.fromObject(obj)).finish();
+    };
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ppm-'));
+    fs.mkdirSync(path.join(dir, 'Libraries', 'Songs'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'Configuration'), { recursive: true });
+    const macroRef = (u: string) => ({ type: 'ACTION_TYPE_MACRO', macro: { identification: { parameter_uuid: { string: u }, parameter_name: 'x' } } });
+    const c1 = cue('C1', 'Up we go');
+    c1.actions.push(macroRef('m-chorus') as any);
+    fs.writeFileSync(
+      path.join(dir, 'Libraries', 'Songs', 'Lift.pro'),
+      enc('rv.data.Presentation', {
+        uuid: { string: 'SONG-2' },
+        name: 'Lift',
+        ccli: { song_number: 1 },
+        cue_groups: [{ group: { uuid: { string: 'G1' }, name: 'Chorus' }, cue_identifiers: [{ string: 'C1' }] }],
+        cues: [c1],
+      }),
+    );
+    fs.writeFileSync(
+      path.join(dir, 'Configuration', 'Macros'),
+      enc('rv.data.MacrosDocument', {
+        macros: [
+          {
+            uuid: { string: 'm-chorus' },
+            name: 'Lights: Chorus',
+            color: { red: 1, green: 0.5, blue: 0, alpha: 1 },
+            actions: [
+              { type: 'ACTION_TYPE_COMMUNICATION', communication: { device_identification: { parameter_name: 'Lighting' }, midi_command: { state: 'STATE_ON', channel: 2, note: 5, intensity: 100 } } },
+              { type: 'ACTION_TYPE_AUDIENCE_LOOK', delay_time: 1.5, audience_look: { identification: { parameter_uuid: { string: 'look-1' } } } },
+              { type: 'ACTION_TYPE_STAGE_LAYOUT', name: 'Stage: Lyrics', stage: {} },
+            ],
+          },
+        ],
+      }),
+    );
+    fs.writeFileSync(
+      path.join(dir, 'Configuration', 'Workspace'),
+      enc('rv.data.ProPresenterWorkspace', {
+        pro_screens: [
+          { name: 'Main', uuid: { string: 'scr-main' }, screen_type: 'SCREEN_TYPE_AUDIENCE' },
+          { name: 'Livestream Key', uuid: { string: 'scr-live' }, screen_type: 'SCREEN_TYPE_AUDIENCE' },
+        ],
+        audience_looks: [
+          {
+            uuid: { string: 'look-1' },
+            name: 'Message',
+            screen_looks: [
+              { pro_screen_uuid: { string: 'scr-main' }, presentation_foreground_enabled: true, presentation_background_enabled: true },
+              { pro_screen_uuid: { string: 'scr-live' }, presentation_foreground_enabled: false, presentation_background_enabled: false },
+            ],
+          },
+        ],
+      }),
+    );
+
+    const r = importProPresenter(dir, PROTO);
+    expect(r.macros).toEqual([
+      {
+        id: 'PP-M-CHORUS',
+        name: 'Lights: Chorus',
+        color: '#ff8000',
+        source: { kind: 'propresenter', uuid: 'm-chorus' },
+        actions: [
+          { type: 'midi', kind: 'noteOn', channel: 2, number: 5, value: 100, output: 'Lighting' },
+          { type: 'wait', ms: 1500 },
+          { type: 'look', lookId: 'PP-LOOK-1' },
+        ],
+      },
+    ]);
+    expect(r.errors).toEqual(['Macro step not converted: Lights: Chorus: Stage: Lyrics']);
+    expect(r.looks[0]).toMatchObject({ id: 'PP-LOOK-1', name: 'Message', audience: { text: true, media: true }, livestream: { lyrics: false, lowerThirds: false, mirrorAudience: false } });
+    expect(r.songs[0].sectionMacros).toEqual({ Chorus: ['PP-M-CHORUS'] });
+
+    // Applying twice adds the macro once.
+    const store = new LibraryStore(fs.mkdtempSync(path.join(os.tmpdir(), 'ppm-lib-')));
+    applyImport(store, r);
+    const again = applyImport(store, importProPresenter(dir, PROTO));
+    expect(again.macros).toEqual({ added: 0, kept: 1 });
+    expect(store.loadShow().macros.filter((m) => m.id === 'PP-M-CHORUS')).toHaveLength(1);
+    expect(store.loadShow().looks.map((l) => l.name)).toContain('Message');
   });
 });

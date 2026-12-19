@@ -13,6 +13,7 @@ export default defineConfig({
       input: {
         operator: resolve(import.meta.dirname, 'src/renderer/operator.html'),
         output: resolve(import.meta.dirname, 'src/renderer/output.html'),
+        midi: resolve(import.meta.dirname, 'src/renderer/midi.html'),
       },
     },
   },

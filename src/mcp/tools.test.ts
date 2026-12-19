@@ -61,4 +61,33 @@ describe('Claude connector tools', () => {
     await tools.update_song({ song: id, chordpro: got.chordpro.replace('Here we', 'Here I') });
     expect(((await tools.get_song({ song: 'Open Door' })) as any).chordpro).toContain('Here I');
   });
+
+  it('drafts macros and looks, attaches them, and never edits the live look', async () => {
+    const { dir, store, tools } = setup();
+    await tools.create_song({ chordpro: SONG });
+    const m = (await tools.save_macro({
+      name: 'Lights: Chorus',
+      color: '#ff0000',
+      steps: [
+        { type: 'midi', kind: 'noteOn', channel: 2, number: 4 },
+        { type: 'wait', ms: 200 },
+        { type: 'look', look: 'Normal' },
+      ],
+    })) as any;
+    expect(m.steps).toEqual(['MIDI ch 2 Note on 4 (vel 127)', 'Wait 0.2s', 'Look: Normal']);
+    await tools.set_song_section_macros({ song: 'Open Door', section: 'chorus', macros: ['Lights: Chorus'] });
+    expect(store.load().songs[0].sectionMacros).toEqual({ Chorus: [m.id] });
+    const svc = (await tools.create_service({ title: 'S', items: [{ type: 'song', songTitle: 'Open Door', macros: ['Worship'] }] })) as any;
+    expect(svc.items[0].macros).toEqual(['Worship']);
+    await expect(tools.create_service({ title: 'T', items: [{ type: 'header', title: 'x', macros: ['Nope'] }] })).rejects.toThrow(/No macro/);
+
+    const look = (await tools.save_look({ name: 'Baptism', livestream: { mirrorAudience: true } })) as any;
+    expect(look.livestream.mirrorAudience).toBe(true);
+    expect(look.review.by).toBe('claude');
+    fs.writeFileSync(path.join(dir, LIVE_LOCK), JSON.stringify({ lookId: look.id, at: Date.now() }));
+    await expect(tools.save_look({ name: 'Baptism', stage: { on: false } })).rejects.toThrow(/live look/);
+    const listed = (await tools.list_looks_and_macros({})) as any;
+    expect(listed.liveLook).toBe(look.id);
+    expect(listed.macros.find((x: any) => x.name === 'Lights: Chorus').needsReview).toBe(true);
+  });
 });

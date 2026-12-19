@@ -8,13 +8,15 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseSongText } from '../core/chordpro';
-import { buildDeck, initialLive, liveReducer, liveView, type DeckItem, type LiveAction, type LiveState } from '../core/deck';
+import { buildDeck, initialLive, liveReducer, liveView, resolveLook, type DeckItem, type LiveAction, type LiveState } from '../core/deck';
+import { macrosById, runMacro } from '../core/macros';
 import { applyImport } from '../core/importer';
 import { PcoClient, planToService } from '../core/pco';
 import { importProPresenter } from '../core/propresenter';
 import { LibraryStore, type Kind } from '../core/store';
-import type { Library, Service, Settings, Song } from '../core/types';
+import type { Library, Macro, Service, Settings, ShowSetup, Song } from '../core/types';
 import { deckLinkAvailable, listDeckLinkDevices } from './decklink';
+import { MidiBridge } from './midi';
 import { OutputManager } from './outputs';
 
 const ROOT = path.resolve(__dirname, '../../..'); // repo or app.asar root
@@ -31,6 +33,7 @@ let live: LiveState = { ...initialLive };
 let deck: DeckItem[] = [];
 let operator: BrowserWindow | null = null;
 const outputs = new OutputManager(RENDERER, PRELOAD);
+const midi = new MidiBridge(RENDERER, PRELOAD, () => lib.show?.midi.output);
 
 function currentService(): Service | undefined {
   return lib.services.find((s) => s.id === live.serviceId);
@@ -50,7 +53,8 @@ function allWindows(): BrowserWindow[] {
 }
 
 function snapshot() {
-  return { live, view: liveView(live, deck, theme().livestream.maxLines), deck, theme: theme(), logo: settings.logo, outputs: outputs.statuses(), now: Date.now() };
+  const look = resolveLook(lib.show?.looks, live.lookId);
+  return { live, look, view: liveView(live, deck, theme().livestream.maxLines, look), deck, theme: theme(), logo: settings.logo, outputs: outputs.statuses(), midi: midi.info(), now: Date.now() };
 }
 
 function broadcastLive() {
@@ -63,15 +67,28 @@ function broadcastLive() {
 let lastLock = '';
 function writeLiveLock() {
   const onAir = !!live.serviceId && live.cueIndex >= 0; // a slide has been taken in this service
-  const key = `${live.serviceId}|${onAir}`;
+  const key = `${live.serviceId}|${onAir}|${live.lookId}`;
   const now = Date.now();
   if (key === lastLock.split('@')[0] && now - Number(lastLock.split('@')[1]) < 60_000) return;
   lastLock = `${key}@${now}`;
   try {
-    fs.writeFileSync(path.join(store.dir, 'live-state.lock'), JSON.stringify({ serviceId: live.serviceId, onAir, at: now }));
+    fs.writeFileSync(path.join(store.dir, 'live-state.lock'), JSON.stringify({ serviceId: live.serviceId, onAir, lookId: resolveLook(lib.show?.looks, live.lookId).id, at: now }));
   } catch {
     /* library folder not writable; connector just won't see the lock */
   }
+}
+
+function fireMacro(m: Macro) {
+  void runMacro(m, {
+    dispatch: (a) => {
+      live = liveReducer(live, a, deck);
+      broadcastLive();
+    },
+    midi: (bytes, output) => midi.send(bytes, output),
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    now: () => Date.now(),
+    log: (msg) => console.warn(msg),
+  });
 }
 
 function broadcastLibrary() {
@@ -154,10 +171,31 @@ function registerIpc() {
     if (action.type === 'load') {
       live = liveReducer(live, action, deck);
       rebuildDeck();
-    } else live = liveReducer(live, action.type === 'timerStart' ? { ...action, now: Date.now() } : action, deck);
+    } else {
+      const before = `${live.itemIndex}:${live.cueIndex}`;
+      live = liveReducer(live, action.type === 'timerStart' ? { ...action, now: Date.now() } : action, deck);
+      // Taking a slide fires its macros (item, section and slide cues).
+      if ((action.type === 'go' || action.type === 'next' || action.type === 'prev') && `${live.itemIndex}:${live.cueIndex}` !== before) {
+        for (const m of macrosById(lib.show?.macros ?? [], deck[live.itemIndex]?.cues[live.cueIndex]?.macroIds)) fireMacro(m);
+      }
+    }
     broadcastLive();
     return live;
   });
+
+  ipcMain.handle('macro:run', (_e, id: string) => {
+    const m = lib.show?.macros.find((x) => x.id === id);
+    if (!m) throw new Error('That macro no longer exists.');
+    fireMacro(m);
+    return true;
+  });
+  ipcMain.handle('show:save', (_e, show: ShowSetup) => {
+    store.saveShow(show);
+    reloadLibrary();
+    return true;
+  });
+  ipcMain.handle('midi:info', () => midi.info());
+  ipcMain.handle('midi:test', (_e, bytes: number[], output?: string) => midi.send(bytes, output));
 
   ipcMain.handle('outputs:info', () => ({
     displays: screen.getAllDisplays().map((d, i) => ({ index: i, label: `${i + 1}: ${d.label || 'Display'} ${d.size.width}×${d.size.height}${i === 0 ? ' (main)' : ''}` })),
@@ -247,6 +285,8 @@ app.whenReady().then(async () => {
   setMenu();
   createOperator();
   await outputs.apply(settings);
+  midi.onChange = () => operator?.webContents.send('midi:update', midi.info());
+  midi.start();
   watchLibrary();
   // Open the most recent upcoming service so Sunday starts ready.
   const today = new Date().toISOString().slice(0, 10);

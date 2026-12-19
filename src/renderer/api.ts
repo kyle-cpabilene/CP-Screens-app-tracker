@@ -1,9 +1,18 @@
 import type { DeckItem, LiveAction, LiveState, LiveView } from '../core/deck';
-import type { Library, ScreenId, Settings, Theme } from '../core/types';
+import type { Library, Look, ScreenId, Settings, ShowSetup, Theme } from '../core/types';
+
+export interface MidiInfo {
+  available: boolean;
+  ports: string[];
+  error?: string;
+  log: string[];
+}
 
 export interface Snapshot {
   live: LiveState;
   view: LiveView;
+  look: Look;
+  midi: MidiInfo;
   deck: DeckItem[];
   theme: Theme;
   logo?: string;
@@ -39,6 +48,10 @@ export const api = {
   ppImport: () => window.cps.invoke<{ markdown: string } | null>('pp:import'),
   pickMedia: () => window.cps.invoke<string | null>('media:pick'),
   revealLibrary: () => window.cps.invoke('library:reveal'),
+  runMacro: (id: string) => window.cps.invoke<boolean>('macro:run', id),
+  saveShow: (show: ShowSetup) => window.cps.invoke<boolean>('show:save', show),
+  midiInfo: () => window.cps.invoke<MidiInfo>('midi:info'),
+  midiTest: (bytes: number[], output?: string) => window.cps.invoke('midi:test', bytes, output),
 };
 
 /** Local file path -> URL the renderer can load. */

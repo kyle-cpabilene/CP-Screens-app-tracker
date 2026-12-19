@@ -5,8 +5,9 @@ import { parseSongText, toChordPro } from '../core/chordpro';
 import { newId, nowIso } from '../core/ids';
 import type { Library, Presentation, PresentationSlide, Service, ServiceItem, Song } from '../core/types';
 import { api } from './api';
+import { MacroPicker } from './Macros';
 
-function ReviewBar({ doc, onApprove }: { doc: { review?: { pending: boolean; by: string; summary: string } }; onApprove: () => void }) {
+export function ReviewBar({ doc, onApprove }: { doc: { review?: { pending: boolean; by: string; summary: string } }; onApprove: () => void }) {
   if (!doc.review?.pending) return null;
   return (
     <div className="review">
@@ -63,14 +64,15 @@ export function SongsPage({ lib }: { lib: Library }) {
           setId(s.id);
         }}
       />
-      <div className="page">{song ? <SongEditor key={song.id + song.updatedAt} song={song} /> : <div className="empty">Choose or create a song.</div>}</div>
+      <div className="page">{song ? <SongEditor key={song.id + song.updatedAt} song={song} lib={lib} /> : <div className="empty">Choose or create a song.</div>}</div>
     </div>
   );
 }
 
-function SongEditor({ song }: { song: Song }) {
+function SongEditor({ song, lib }: { song: Song; lib: Library }) {
   const [text, setText] = useState(() => toChordPro(song));
   const [background, setBackground] = useState(song.background);
+  const [sectionMacros, setSectionMacros] = useState(song.sectionMacros ?? {});
   const preview = useMemo(() => {
     try {
       return parseSongText(text);
@@ -80,7 +82,7 @@ function SongEditor({ song }: { song: Song }) {
   }, [text]);
   const save = async (approve = false) => {
     if (!preview) return;
-    const next: Song = { ...song, ...preview, id: song.id, pco: song.pco, source: song.source, background, review: approve ? undefined : song.review, updatedAt: nowIso() };
+    const next: Song = { ...song, ...preview, id: song.id, pco: song.pco, source: song.source, background, sectionMacros: Object.keys(sectionMacros).length ? sectionMacros : undefined, review: approve ? undefined : song.review, updatedAt: nowIso() };
     await api.save('songs', next);
   };
   return (
@@ -110,6 +112,19 @@ function SongEditor({ song }: { song: Song }) {
           {preview?.sections.map((s) => (
             <div key={s.name}>
               <h3>{s.name}</h3>
+              {!!lib.show?.macros.length && (
+                <MacroPicker
+                  lib={lib}
+                  label="On start"
+                  ids={sectionMacros[s.name]}
+                  onChange={(ids) => {
+                    const next = { ...sectionMacros };
+                    if (ids) next[s.name] = ids;
+                    else delete next[s.name];
+                    setSectionMacros(next);
+                  }}
+                />
+              )}
               {s.slides.map((sl, i) => (
                 <div key={i} style={{ background: '#0e1013', borderRadius: 6, padding: 8, marginBottom: 6, whiteSpace: 'pre-wrap' }}>
                   {sl.map((l) => l.replace(/\[[^\]]*\]/g, '')).join('\n')}
@@ -143,12 +158,12 @@ export function PresentationsPage({ lib }: { lib: Library }) {
           setId(np.id);
         }}
       />
-      <div className="page">{p ? <PresentationEditor key={p.id + p.updatedAt} pres={p} /> : <div className="empty">Choose or create a presentation.</div>}</div>
+      <div className="page">{p ? <PresentationEditor key={p.id + p.updatedAt} pres={p} lib={lib} /> : <div className="empty">Choose or create a presentation.</div>}</div>
     </div>
   );
 }
 
-function PresentationEditor({ pres }: { pres: Presentation }) {
+function PresentationEditor({ pres, lib }: { pres: Presentation; lib: Library }) {
   const [p, setP] = useState(pres);
   const setSlide = (i: number, patch: Partial<PresentationSlide>) => setP({ ...p, slides: p.slides.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
   const move = (i: number, by: number) => {
@@ -200,6 +215,9 @@ function PresentationEditor({ pres }: { pres: Presentation }) {
             Lower third subtitle
             <input value={s.lowerThird?.subtitle ?? ''} disabled={!s.lowerThird} onChange={(e) => setSlide(i, { lowerThird: { title: s.lowerThird!.title, subtitle: e.target.value || undefined } })} />
           </label>
+          <div style={{ gridColumn: 'span 2' }}>
+            <MacroPicker lib={lib} label="Macros when this slide goes live" ids={s.macroIds} onChange={(ids) => setSlide(i, { macroIds: ids })} />
+          </div>
           <div className="row" style={{ gridColumn: 'span 2' }}>
             <button onClick={async () => setSlide(i, { media: (await api.pickMedia()) ?? s.media })}>Media: {s.media ? s.media.split('/').pop() : 'none'}</button>
             {s.media && <button onClick={() => setSlide(i, { media: undefined })}>Remove media</button>}
@@ -336,6 +354,11 @@ function ServiceEditor({ svc, lib, isLive }: { svc: Service; lib: Library; isLiv
                 Section order for this service (blank = song's default)
                 <input value={(it.order ?? []).join(', ')} placeholder={lib.songs.find((x) => x.id === it.songId)?.arrangements[0]?.order.join(', ')} onChange={(e) => setItem(i, { order: e.target.value ? e.target.value.split(',').map((x) => x.trim()).filter(Boolean) : undefined })} />
               </label>
+            )}
+            {it.type !== 'header' && !!lib.show?.macros.length && (
+              <div style={{ gridColumn: '2 / span 3' }}>
+                <MacroPicker lib={lib} label="Macros on this item's first slide" ids={it.macroIds} onChange={(ids) => setItem(i, { macroIds: ids })} />
+              </div>
             )}
           </div>
         ))}

@@ -110,3 +110,31 @@ pre.report { white-space: pre-wrap; background: #0e1013; padding: 12px; border-r
 .item-row { display: grid; grid-template-columns: 28px 1fr 90px 300px auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .item-row > *, .item-row .row > * { min-width: 0; }
 .list .search > * { min-width: 0; }
+
+/* looks and macros */
+.looks-bar { display: grid; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.row.wrap { flex-wrap: wrap; align-items: center; }
+.row.wrap > * { flex: none; }
+.small { font-size: 12px; }
+.chip { border: 1px solid var(--chip); background: transparent; color: var(--text); padding: 5px 12px; border-radius: 999px; }
+.chip.on { background: var(--chip); color: #fff; font-weight: 700; }
+.macro { background: color-mix(in srgb, var(--chip) 35%, var(--panel2)); border: 1px solid var(--chip); color: #fff; padding: 7px 14px; font-weight: 600; }
+.macro:active { background: var(--chip); }
+.cue-macros { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 8px 0; }
+.cue-macros span { font-size: 10px; padding: 1px 6px; border-radius: 4px; background: color-mix(in srgb, var(--chip) 45%, transparent); color: #fff; }
+.show.simple .macro { padding: 14px 22px; font-size: 18px; }
+.swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.step-row { display: grid; grid-template-columns: 24px 160px 1fr auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.step-row > * { min-width: 0; }
+label.inline { display: flex; align-items: center; gap: 6px; flex-direction: row; }
+label.inline input { width: 70px; }
+label.check { display: flex; flex-direction: row; align-items: center; gap: 8px; }
+.look-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.look-grid .card { display: grid; gap: 8px; align-content: start; }
+.live-badge { background: #4a1414; color: #ff8a8a; }
+pre.log { margin: 0; font-size: 12px; max-height: 260px; overflow: auto; white-space: pre-wrap; color: var(--muted, #9aa3ad); }
+.macro-picker { gap: 6px; }
+.macro-picker select { width: auto; }
+.pick { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 2px 4px 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--chip) 40%, transparent); border: 1px solid var(--chip); }
+.pick button { padding: 0 4px; background: transparent; border: 0; font-size: 11px; }
+input[type='color'] { height: 34px; padding: 2px 4px; cursor: pointer; }

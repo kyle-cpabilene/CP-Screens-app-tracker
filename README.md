@@ -32,9 +32,53 @@ A wireless presenter clicker works too, because it sends Page Up and Page Down.
 
 The stage message box sends a red banner to the stage screen only. The timer counts down on the stage screen.
 
+## Looks, macros and MIDI
+
+**Looks** decide which layers each screen shows. Switching a look changes all three screens at once.
+
+| Screen | Layers |
+|---|---|
+| **Audience** | Screen on, words, backgrounds and video, lower thirds |
+| **Livestream** | Graphics on, lyric bar, lower thirds, or *send the audience picture instead* (for a video or baptism the stream should see in full, with no key) |
+| **Stage** | Screen on, lyrics and slide text, chords, next slide, speaker notes. The clock, timer and messages always show. |
+
+The starter looks are Normal, Sermon (no lyric bar on the stream), Video to stream, and Walk-in / out.
+
+**Macros** are buttons with steps that run in order:
+
+- switch look
+- send MIDI (note on or off, control change, program change; any channel)
+- clear words, background or all
+- logo or black on and off
+- set the stage message
+- start or stop the stage timer
+- wait
+
+Run a macro from its button on the Show tab. Tick *Button in Simple Mode* to give volunteers that button too. Macros also fire automatically when a slide goes live, if you attach them:
+
+- **to a service item**: they fire on its first slide, for example "Sermon" on the message
+- **to a song section**: they fire whenever that section starts, in every service, for example Chorus → "Lights: Chorus"
+- **to a presentation slide**, for example the offering slide → "Lights: Offering"
+
+**MIDI** goes out through macOS CoreMIDI, so these all work:
+
+- the **IAC Driver**, to reach a lighting app or Resolume on the same Mac
+- USB MIDI interfaces
+- network MIDI
+
+Set the default port in **Macros & Looks → MIDI**. A step can also name its own port. The MIDI panel has a test note and shows a log of everything sent.
+
+**ProPresenter macros come across in the import:**
+
+- MIDI steps keep their channel, note and velocity, and the name of the MIDI device they sent to.
+- Audience looks become looks.
+- Delays become waits.
+- Macros on slides stay attached. For songs, macros on a section's first slide become section macros.
+- Steps CP Screens can't do (stage layouts, props, other devices) are listed in the import report.
+
 ## Where things live
 
-- **Library:** `~/Documents/CP Screens` holds songs, presentations, services, `media-catalog.json` and `settings.json`, all as JSON files. Back up this folder. To use a different folder, set the `CP_SCREENS_LIBRARY` environment variable.
+- **Library:** `~/Documents/CP Screens` holds songs, presentations, services, `media-catalog.json`, `show.json` (looks, macros and MIDI) and `settings.json`, all as JSON files. Back up this folder. To use a different folder, set the `CP_SCREENS_LIBRARY` environment variable.
 - **Songs** are ChordPro text: `[G]Amazing [C]grace`, section names on their own line, and a blank line between slides. Chords show only on the stage screen. Songs are transposed to the key set for each service.
 - **Media** stays wherever it already is, such as the ProPresenter media bin. CP Screens only links to it.
 - **The library is not in git**, because song lyrics are CCLI-licensed.
@@ -75,6 +119,7 @@ Things you can ask Claude:
 - "Import this Sunday's plan from Planning Center and tell me what's missing."
 - "Make the sermon slides for 'Open Doors' from these notes, with a lower third for Pastor Mike."
 - "Do Way Maker in A, and end with the chorus twice."
+- "Make a 'Lights: Communion' macro that sends note 12 on channel 2 and switches to the Sermon look, and put it on the communion item."
 
 ## Development
 
@@ -91,7 +136,7 @@ The code is laid out like this:
 | Folder | Contents |
 |---|---|
 | `src/core` | Models, ChordPro, the show logic (`deck.ts`), the library store, the Planning Center client and the ProPresenter importer. Plain TypeScript, unit-tested. |
-| `src/main` | The Electron main process: windows, IPC, outputs and DeckLink output through [macadam](https://github.com/Streampunk/macadam). |
+| `src/main` | The Electron main process: windows, IPC, outputs, DeckLink output through [macadam](https://github.com/Streampunk/macadam), and MIDI out through a hidden Web MIDI window (`midi.ts`). |
 | `src/renderer` | The React operator UI (`operator.html`) and the output screens (`output.html?screen=audience`, `stage` and `livestream`). |
 | `src/mcp` | The Claude connector. |
 | `proto/` | ProPresenter 7 protobuf definitions (MIT, from the community ProPresenter7-Proto project). |

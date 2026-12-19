@@ -40,6 +40,8 @@ export interface Song {
   meter?: string;
   sections: SongSection[];
   arrangements: Arrangement[];
+  /** Macros fired on the first slide of a section, by section name (e.g. Chorus: [lights up]). */
+  sectionMacros?: Record<string, string[]>;
   /** Background media path for this song, if any. */
   background?: string;
   pco?: { songId?: string };
@@ -56,6 +58,8 @@ export interface PresentationSlide {
   notes?: string; // speaker notes, stage screen only
   media?: string; // image or video path
   lowerThird?: { title: string; subtitle?: string };
+  /** Macros fired when this slide goes live. */
+  macroIds?: string[];
 }
 
 export interface Presentation {
@@ -84,6 +88,8 @@ export interface ServiceItem {
   notes?: string;
   pcoItemId?: string;
   lengthSec?: number;
+  /** Macros fired when the item's first slide goes live. */
+  macroIds?: string[];
 }
 
 export interface Service {
@@ -148,9 +154,55 @@ export interface Settings {
   pco?: { appId: string; secret: string; serviceTypeIds?: string[] };
 }
 
+// ---------------------------------------------------------------- looks and macros
+
+/** Which layers each screen shows. The live look applies on top of every slide. */
+export interface Look {
+  id: string;
+  name: string;
+  color?: string;
+  audience: { on: boolean; text: boolean; media: boolean; lowerThirds: boolean };
+  /** mirrorAudience sends the full audience picture to the stream instead of the key color. */
+  livestream: { on: boolean; lyrics: boolean; lowerThirds: boolean; mirrorAudience: boolean };
+  stage: { on: boolean; lyrics: boolean; chords: boolean; next: boolean; notes: boolean };
+  source?: { kind: string; uuid?: string };
+  review?: Review;
+}
+
+export type MidiKind = 'noteOn' | 'noteOff' | 'cc' | 'program';
+
+export type MacroAction =
+  | { type: 'look'; lookId: string }
+  /** channel 1-16; number is the note, controller or program (0-127); value is velocity or CC value. */
+  | { type: 'midi'; kind: MidiKind; channel: number; number: number; value?: number; output?: string }
+  | { type: 'clear'; target: 'text' | 'media' | 'all' }
+  | { type: 'logo'; on: boolean }
+  | { type: 'black'; on: boolean }
+  | { type: 'stageMessage'; text: string }
+  | { type: 'timer'; durationSec: number; label?: string }
+  | { type: 'wait'; ms: number };
+
+export interface Macro {
+  id: string;
+  name: string;
+  color?: string;
+  actions: MacroAction[];
+  /** Show this macro's button in Simple Mode. */
+  simple?: boolean;
+  source?: { kind: string; uuid?: string };
+  review?: Review;
+}
+
+export interface ShowSetup {
+  looks: Look[];
+  macros: Macro[];
+  midi: { output?: string };
+}
+
 export interface Library {
   songs: Song[];
   presentations: Presentation[];
   services: Service[];
   media: MediaEntry[];
+  show?: ShowSetup;
 }

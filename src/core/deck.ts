@@ -2,7 +2,7 @@
 // clicks through, and works out what each screen shows for the live cue.
 
 import { keyDistance, stripChords, transposeLine } from './chords';
-import type { Library, Service, ServiceItem, Song } from './types';
+import type { Library, Look, Service, ServiceItem, Song } from './types';
 
 export type CueKind = 'lyric' | 'text' | 'media' | 'blank';
 
@@ -16,6 +16,7 @@ export interface Cue {
   media?: string;
   lowerThird?: { title: string; subtitle?: string };
   copyright?: string; // shown on the first slide of a song
+  macroIds?: string[]; // fired when this cue goes live
 }
 
 export interface DeckItem {
@@ -51,12 +52,14 @@ export function songCues(song: Song, item: ServiceItem | undefined, ccliLicense?
   for (const name of songOrder(song, item)) {
     const section = findSection(song, name);
     if (!section) continue; // instrumental parts like "Intro" have no lyrics
+    const macros = sectionMacros(song, section.name);
     section.slides.forEach((lines, i) => {
       cues.push({
         id: `${item?.id ?? song.id}:${n++}`,
         kind: 'lyric',
         label: section.slides.length > 1 ? `${section.name} ${String.fromCharCode(97 + i)}` : section.name,
         lines: lines.map((l) => transposeLine(l, shift, item?.key)),
+        macroIds: i === 0 && macros.length ? macros : undefined,
       });
     });
   }
@@ -67,43 +70,60 @@ export function songCues(song: Song, item: ServiceItem | undefined, ccliLicense?
   return cues;
 }
 
+function sectionMacros(song: Song, name: string): string[] {
+  if (!song.sectionMacros) return [];
+  const key = Object.keys(song.sectionMacros).find((k) => norm(k) === norm(name));
+  return key ? song.sectionMacros[key] : [];
+}
+
+/** The item's own macros fire on its first slide, before the slide's macros. */
+function withItemMacros(d: DeckItem): DeckItem {
+  const ids = d.item.macroIds;
+  if (!ids?.length || !d.cues.length) return d;
+  const [first, ...rest] = d.cues;
+  return { ...d, cues: [{ ...first, macroIds: [...ids, ...(first.macroIds ?? []).filter((x) => !ids.includes(x))] }, ...rest] };
+}
+
 export function buildDeck(service: Service, lib: Library, ccliLicense?: string): DeckItem[] {
-  return service.items.map((item) => {
-    const base = { item, title: item.title };
-    switch (item.type) {
-      case 'song': {
-        const song = lib.songs.find((s) => s.id === item.songId);
-        if (!song) return { ...base, cues: [], missing: 'Song not in library yet' };
-        const cues = songCues(song, item, ccliLicense);
-        return { ...base, cues, background: song.background, missing: cues.length ? undefined : 'Song has no lyrics' };
-      }
-      case 'presentation': {
-        const p = lib.presentations.find((x) => x.id === item.presentationId);
-        if (!p) return { ...base, cues: [], missing: 'Presentation not in library yet' };
-        return {
-          ...base,
-          background: p.background,
-          cues: p.slides.map((s, i) => ({
-            id: `${item.id}:${i}`,
-            kind: s.media && !s.text ? ('media' as const) : ('text' as const),
-            label: s.label ?? `Slide ${i + 1}`,
-            lines: s.text ? s.text.split('\n') : [],
-            text: s.text,
-            notes: s.notes,
-            media: s.media,
-            lowerThird: s.lowerThird,
-          })),
-        };
-      }
-      case 'media':
-        return { ...base, cues: item.media ? [{ id: `${item.id}:0`, kind: 'media', label: item.title, lines: [], media: item.media }] : [], missing: item.media ? undefined : 'No media file' };
-      case 'placeholder':
-        return { ...base, cues: [{ id: `${item.id}:0`, kind: 'blank', label: item.title, lines: [], notes: item.notes }] };
-      case 'header':
-      default:
-        return { ...base, cues: [] };
+  return service.items.map((item) => withItemMacros(deckItem(item, lib, ccliLicense)));
+}
+
+function deckItem(item: ServiceItem, lib: Library, ccliLicense?: string): DeckItem {
+  const base = { item, title: item.title };
+  switch (item.type) {
+    case 'song': {
+      const song = lib.songs.find((s) => s.id === item.songId);
+      if (!song) return { ...base, cues: [], missing: 'Song not in library yet' };
+      const cues = songCues(song, item, ccliLicense);
+      return { ...base, cues, background: song.background, missing: cues.length ? undefined : 'Song has no lyrics' };
     }
-  });
+    case 'presentation': {
+      const p = lib.presentations.find((x) => x.id === item.presentationId);
+      if (!p) return { ...base, cues: [], missing: 'Presentation not in library yet' };
+      return {
+        ...base,
+        background: p.background,
+        cues: p.slides.map((s, i) => ({
+          id: `${item.id}:${i}`,
+          kind: s.media && !s.text ? ('media' as const) : ('text' as const),
+          label: s.label ?? `Slide ${i + 1}`,
+          lines: s.text ? s.text.split('\n') : [],
+          text: s.text,
+          notes: s.notes,
+          media: s.media,
+          lowerThird: s.lowerThird,
+          macroIds: s.macroIds?.length ? s.macroIds : undefined,
+        })),
+      };
+    }
+    case 'media':
+      return { ...base, cues: item.media ? [{ id: `${item.id}:0`, kind: 'media', label: item.title, lines: [], media: item.media }] : [], missing: item.media ? undefined : 'No media file' };
+    case 'placeholder':
+      return { ...base, cues: [{ id: `${item.id}:0`, kind: 'blank', label: item.title, lines: [], notes: item.notes }] };
+    case 'header':
+    default:
+      return { ...base, cues: [] };
+  }
 }
 
 // ---------------------------------------------------------------- live state
@@ -118,6 +138,7 @@ export interface LiveState {
   black: boolean;
   stageMessage: string;
   timer: { label: string; durationSec: number; startedAt?: number };
+  lookId?: string; // the live look; undefined = the first look
 }
 
 export const initialLive: LiveState = {
@@ -142,7 +163,8 @@ export type LiveAction =
   | { type: 'black'; on?: boolean }
   | { type: 'stageMessage'; text: string }
   | { type: 'timerStart'; durationSec: number; label?: string; now: number }
-  | { type: 'timerStop' };
+  | { type: 'timerStop' }
+  | { type: 'look'; lookId: string };
 
 /** Flat positions of every cue, so next/prev can cross item boundaries. */
 function positions(deck: DeckItem[]): [number, number][] {
@@ -164,7 +186,7 @@ function goTo(state: LiveState, deck: DeckItem[], itemIndex: number, cueIndex: n
 export function liveReducer(state: LiveState, action: LiveAction, deck: DeckItem[]): LiveState {
   switch (action.type) {
     case 'load':
-      return { ...initialLive, serviceId: action.serviceId, stageMessage: state.stageMessage, timer: state.timer };
+      return { ...initialLive, serviceId: action.serviceId, stageMessage: state.stageMessage, timer: state.timer, lookId: state.lookId };
     case 'go':
       return goTo(state, deck, action.itemIndex, action.cueIndex);
     case 'next':
@@ -197,17 +219,22 @@ export function liveReducer(state: LiveState, action: LiveAction, deck: DeckItem
       return { ...state, timer: { label: action.label ?? state.timer.label, durationSec: action.durationSec, startedAt: action.now } };
     case 'timerStop':
       return { ...state, timer: { ...state.timer, startedAt: undefined } };
+    case 'look':
+      return { ...state, lookId: action.lookId };
   }
 }
 
 // ---------------------------------------------------------------- screen views
 
 export interface LiveView {
-  audience: { lines: string[]; media?: string; copyright?: string; logo: boolean; black: boolean };
-  livestream: { lines: string[]; lowerThird?: { title: string; subtitle?: string }; black: boolean };
+  lookId?: string;
+  audience: { lines: string[]; media?: string; copyright?: string; lowerThird?: { title: string; subtitle?: string }; logo: boolean; black: boolean };
+  /** mirror: the stream shows the audience picture instead of the key color. */
+  livestream: { lines: string[]; lowerThird?: { title: string; subtitle?: string }; black: boolean; mirror: boolean };
   stage: {
+    off: boolean;
     label: string;
-    lines: string[]; // with chords
+    lines: string[]; // with chords unless the look hides them
     nextLabel: string;
     nextLines: string[];
     notes?: string;
@@ -219,7 +246,21 @@ export interface LiveView {
   };
 }
 
-export function liveView(state: LiveState, deck: DeckItem[], livestreamMaxLines = 2): LiveView {
+/** The live look: the one chosen, else the first one, else everything on. */
+export function resolveLook(looks: Look[] | undefined, lookId?: string): Look {
+  return (
+    looks?.find((l) => l.id === lookId) ??
+    looks?.[0] ?? {
+      id: 'all',
+      name: 'All',
+      audience: { on: true, text: true, media: true, lowerThirds: false },
+      livestream: { on: true, lyrics: true, lowerThirds: true, mirrorAudience: false },
+      stage: { on: true, lyrics: true, chords: true, next: true, notes: true },
+    }
+  );
+}
+
+export function liveView(state: LiveState, deck: DeckItem[], livestreamMaxLines = 2, look: Look = resolveLook(undefined)): LiveView {
   const d = deck[state.itemIndex];
   const cue = d?.cues[state.cueIndex];
   const pos = positions(deck);
@@ -227,28 +268,35 @@ export function liveView(state: LiveState, deck: DeckItem[], livestreamMaxLines 
   const nextPos = at >= 0 ? pos[at + 1] : pos.find(([i]) => i >= Math.max(0, state.itemIndex));
   const nextCue = nextPos ? deck[nextPos[0]].cues[nextPos[1]] : undefined;
   const nextItem = deck.slice(Math.max(0, state.itemIndex) + 1).find((x) => x.cues.length);
+  const { audience: A, livestream: L, stage: S } = look;
 
   const showText = !!cue && !state.textCleared && !state.black;
   const plain = showText ? cue.lines.map(stripChords).filter(Boolean) : [];
+  const stageLines = (lines: string[]) => (S.chords ? lines : lines.map(stripChords));
+  const stageText = !!cue && !state.textCleared && S.lyrics;
   return {
+    lookId: look.id,
     audience: {
-      lines: plain,
-      media: state.black ? undefined : state.media,
-      copyright: showText ? cue.copyright : undefined,
+      lines: A.text ? plain : [],
+      media: state.black || !A.media ? undefined : state.media,
+      copyright: showText && A.text ? cue.copyright : undefined,
+      lowerThird: showText && A.lowerThirds ? cue.lowerThird : undefined,
       logo: state.logo,
-      black: state.black,
+      black: state.black || !A.on,
     },
     livestream: {
-      lines: cue?.kind === 'lyric' ? plain.slice(-livestreamMaxLines) : [],
-      lowerThird: showText ? cue.lowerThird : undefined,
-      black: state.black,
+      lines: L.on && L.lyrics && cue?.kind === 'lyric' ? plain.slice(-livestreamMaxLines) : [],
+      lowerThird: L.on && L.lowerThirds && showText ? cue.lowerThird : undefined,
+      black: state.black || !L.on,
+      mirror: L.on && L.mirrorAudience,
     },
     stage: {
-      label: cue && !state.textCleared ? cue.label : '',
-      lines: cue && !state.textCleared ? cue.lines : [],
-      nextLabel: nextCue ? (nextPos![0] !== state.itemIndex ? `${deck[nextPos![0]].title} · ${nextCue.label}` : nextCue.label) : '',
-      nextLines: nextCue ? nextCue.lines : [],
-      notes: cue?.notes,
+      off: !S.on,
+      label: stageText ? cue.label : '',
+      lines: stageText ? stageLines(cue.lines) : [],
+      nextLabel: nextCue && S.next ? (nextPos![0] !== state.itemIndex ? `${deck[nextPos![0]].title} · ${nextCue.label}` : nextCue.label) : '',
+      nextLines: nextCue && S.next ? stageLines(nextCue.lines) : [],
+      notes: S.notes ? cue?.notes : undefined,
       itemTitle: d?.title ?? '',
       nextItemTitle: nextItem?.title,
       key: d?.item.key,

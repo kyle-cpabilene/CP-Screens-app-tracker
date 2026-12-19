@@ -250,5 +250,6 @@ Built and tested off-site:
 - Planning Center import and re-sync.
 - ProPresenter importer.
 - Claude connector, with edits held for review and the on-air service locked.
+- Looks, macros and MIDI out (Dec 19): macros run from buttons, service items, song sections and slides, and ProPresenter macros and looks are imported.
 
-Still to check at church: DeckLink output on the real Duo 2, the ProPresenter import on the real library, live Planning Center calls, and the ATEM key. See [03-morning-setup.md](03-morning-setup.md).
+Still to check at church: DeckLink output on the real Duo 2, MIDI to the lighting app, the ProPresenter import on the real library, live Planning Center calls, and the ATEM key. See [03-morning-setup.md](03-morning-setup.md).

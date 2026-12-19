@@ -5,14 +5,15 @@
 //   <library>/presentations/*.json
 //   <library>/services/*.json
 //   <library>/media-catalog.json
+//   <library>/show.json            looks, macros, MIDI
 //   <library>/settings.json
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
-import { defaultSettings } from './defaults';
+import { defaultSettings, defaultShow } from './defaults';
 import { slugify, nowIso } from './ids';
-import type { Library, MediaEntry, Presentation, Service, Settings, Song } from './types';
+import type { Library, MediaEntry, Presentation, Service, Settings, ShowSetup, Song } from './types';
 
 export type Kind = 'songs' | 'presentations' | 'services';
 type Doc = Song | Presentation | Service;
@@ -62,6 +63,7 @@ export class LibraryStore {
       presentations: this.readKind<Presentation>('presentations'),
       services: this.readKind<Service>('services').sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')),
       media: this.loadMedia(),
+      show: this.loadShow(),
     };
   }
 
@@ -104,6 +106,19 @@ export class LibraryStore {
 
   saveMedia(entries: MediaEntry[]) {
     writeAtomic(path.join(this.dir, 'media-catalog.json'), JSON.stringify(entries, null, 2) + '\n');
+  }
+
+  /** Looks, macros and MIDI setup, in show.json. */
+  loadShow(): ShowSetup {
+    const file = path.join(this.dir, 'show.json');
+    if (!fs.existsSync(file)) return defaultShow();
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<ShowSetup>;
+    const base = defaultShow();
+    return { looks: saved.looks?.length ? saved.looks : base.looks, macros: saved.macros ?? base.macros, midi: { ...base.midi, ...saved.midi } };
+  }
+
+  saveShow(show: ShowSetup) {
+    writeAtomic(path.join(this.dir, 'show.json'), JSON.stringify(show, null, 2) + '\n');
   }
 
   loadSettings(): Settings {

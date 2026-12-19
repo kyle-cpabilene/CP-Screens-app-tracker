@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Library, Settings } from '../core/types';
-import { api, type Snapshot } from './api';
+import { api, type MidiInfo, type Snapshot } from './api';
 import { PresentationsPage, ServicesPage, SongsPage } from './Editors';
+import { MacrosPage } from './Macros';
 import { ImportPage, SettingsPage } from './Setup';
 import { Show } from './Show';
 import './styles.css';
 
-type Tab = 'show' | 'services' | 'songs' | 'presentations' | 'import' | 'settings';
+type Tab = 'show' | 'services' | 'songs' | 'presentations' | 'macros' | 'import' | 'settings';
 const TABS: [Tab, string][] = [
   ['show', 'Show'],
   ['services', 'Services'],
   ['songs', 'Songs'],
   ['presentations', 'Presentations'],
+  ['macros', 'Macros & Looks'],
   ['import', 'Import'],
   ['settings', 'Settings'],
 ];
@@ -49,6 +51,7 @@ function App() {
   const [tab, setTab] = useState<Tab>('show');
   const [simple, setSimple] = useState<boolean | null>(null);
   const [askPin, setAskPin] = useState(false);
+  const [midi, setMidi] = useState<MidiInfo | null>(null);
 
   useEffect(() => {
     void api.getLibrary().then((r) => {
@@ -63,7 +66,8 @@ function App() {
       setLib(p.lib);
       setSettings(p.settings);
     });
-    return () => (off1(), off2());
+    const off3 = window.cps.on('midi:update', setMidi);
+    return () => (off1(), off2(), off3());
   }, []);
 
   if (!lib || !settings || !snap || simple === null) return <div className="empty">Starting…</div>;
@@ -71,6 +75,7 @@ function App() {
     songs: lib.songs.filter((s) => s.review?.pending).length,
     services: lib.services.filter((s) => s.review?.pending).length,
     presentations: lib.presentations.filter((s) => s.review?.pending).length,
+    macros: (lib.show?.macros.filter((m) => m.review?.pending).length ?? 0) + (lib.show?.looks.filter((l) => l.review?.pending).length ?? 0),
   };
 
   return (
@@ -108,6 +113,7 @@ function App() {
         {!simple && tab === 'services' && <ServicesPage lib={lib} liveServiceId={snap.live.serviceId} />}
         {!simple && tab === 'songs' && <SongsPage lib={lib} />}
         {!simple && tab === 'presentations' && <PresentationsPage lib={lib} />}
+        {!simple && tab === 'macros' && <MacrosPage lib={lib} midi={midi ?? snap.midi} liveLookId={snap.look.id} />}
         {!simple && tab === 'import' && <ImportPage lib={lib} settings={settings} onGoShow={(id) => (void api.dispatch({ type: 'load', serviceId: id }), setTab('show'))} />}
         {!simple && tab === 'settings' && <SettingsPage key={settings.themeId + (settings.pco?.appId ?? '')} settings={settings} libraryDir={libraryDir} />}
       </div>

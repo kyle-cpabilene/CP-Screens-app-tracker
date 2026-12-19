@@ -69,6 +69,16 @@ function FitText({ children, style, box }: { children: React.ReactNode; style: C
   );
 }
 
+function LowerThird({ lt, theme }: { lt: { title: string; subtitle?: string }; theme: Theme }) {
+  const t = theme.livestream;
+  return (
+    <div style={{ position: 'absolute', left: 120, bottom: 90, padding: '20px 44px', background: hexA(t.barColor, t.barOpacity), borderLeft: '10px solid #e8b04a', fontFamily: t.fontFamily, color: t.color }}>
+      <div style={{ fontSize: 56, fontWeight: 700 }}>{lt.title}</div>
+      {lt.subtitle && <div style={{ fontSize: 34, opacity: 0.85 }}>{lt.subtitle}</div>}
+    </div>
+  );
+}
+
 function Audience({ v, theme, logo }: { v: LiveView['audience']; theme: Theme; logo?: string }) {
   const t = theme.audience;
   const justify = t.verticalAlign === 'top' ? 'flex-start' : t.verticalAlign === 'bottom' ? 'flex-end' : 'center';
@@ -82,6 +92,7 @@ function Audience({ v, theme, logo }: { v: LiveView['audience']; theme: Theme; l
           ))}
         </FitText>
       )}
+      {v.lowerThird && <LowerThird lt={v.lowerThird} theme={theme} />}
       {v.copyright && <div style={{ position: 'absolute', left: 60, right: 60, bottom: 26, textAlign: 'center', color: 'rgba(255,255,255,.75)', fontSize: 22, fontFamily: t.fontFamily, textShadow: '0 1px 3px #000' }}>{v.copyright}</div>}
       {v.logo && (
         <div style={{ position: 'absolute', inset: 0, background: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -108,12 +119,7 @@ function Livestream({ v, theme }: { v: LiveView['livestream']; theme: Theme }) {
           </FitText>
         </div>
       )}
-      {!v.black && v.lowerThird && (
-        <div style={{ position: 'absolute', left: 120, bottom: 90, padding: '20px 44px', background: hexA(t.barColor, t.barOpacity), borderLeft: '10px solid #e8b04a', fontFamily: t.fontFamily, color: t.color }}>
-          <div style={{ fontSize: 56, fontWeight: 700 }}>{v.lowerThird.title}</div>
-          {v.lowerThird.subtitle && <div style={{ fontSize: 34, opacity: 0.85 }}>{v.lowerThird.subtitle}</div>}
-        </div>
-      )}
+      {!v.black && v.lowerThird && <LowerThird lt={v.lowerThird} theme={theme} />}
     </div>
   );
 }
@@ -138,6 +144,7 @@ function Stage({ v, theme }: { v: LiveView['stage']; theme: Theme }) {
   const now = useNow();
   const clock = new Date(now).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const remaining = v.timer.startedAt ? v.timer.durationSec - (now - v.timer.startedAt) / 1000 : undefined;
+  if (v.off) return <div style={{ position: 'absolute', inset: 0, background: '#000' }} />;
   return (
     <div style={{ position: 'absolute', inset: 0, background: t.background, color: t.color, fontFamily: t.fontFamily }}>
       <div style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 96, display: 'flex', alignItems: 'center', gap: 40, padding: '0 48px', background: '#15181d', fontSize: 40 }}>
@@ -193,7 +200,7 @@ export function ScreenView({ screen, view, theme, logo, fit = true }: { screen: 
     <div ref={box} style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', background: '#000' }}>
       <div style={{ position: 'absolute', left: '50%', top: '50%', width: W, height: H, transform: `translate(-50%, -50%) scale(${scale})`, transformOrigin: 'center' }}>
         {screen === 'audience' && <Audience v={view.audience} theme={theme} logo={logo} />}
-        {screen === 'livestream' && <Livestream v={view.livestream} theme={theme} />}
+        {screen === 'livestream' && (view.livestream.mirror ? <Audience v={view.audience} theme={theme} logo={logo} /> : <Livestream v={view.livestream} theme={theme} />)}
         {screen === 'stage' && <Stage v={view.stage} theme={theme} />}
       </div>
     </div>

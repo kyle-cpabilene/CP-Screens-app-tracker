@@ -92,7 +92,16 @@ Song lyrics and chords come from the ProPresenter library (step 8). Planning Cen
 - [ ] Click **Switch to Simple Mode**. To get back, use **Full Mode 🔒** and enter the PIN.
 - [ ] The F-keys (F1 to F4) need **fn** on a Mac keyboard. Alternatively, turn on System Settings → Keyboard → "Use F1, F2, etc. keys as standard function keys". The on-screen buttons work either way.
 
-## 11. Connect Claude (optional)
+## 11. Set up MIDI to lighting
+
+- [ ] **A lighting app on the same Mac:** open Audio MIDI Setup → Window → Show MIDI Studio, double-click **IAC Driver**, and tick **Device is online**. In the lighting app, pick the same IAC bus as its MIDI input.
+- [ ] **A lighting console or another computer:** use a USB MIDI interface, or a network MIDI session from Audio MIDI Setup → Network.
+- [ ] In **Macros & Looks → MIDI**, choose the default output, then send a test note. The lighting app should see it, and the log shows what was sent.
+- [ ] After the ProPresenter import, open each imported macro, for example "Lights: …", and check its MIDI steps. The output port name comes from ProPresenter's MIDI device name. If it doesn't match a port on this Mac, the default output is used and the log says so.
+- [ ] Check the imported **looks**. ProPresenter's screen setup doesn't map one-to-one, so tick the layers you want on each screen.
+- [ ] Mark the macros volunteers should have as **Button in Simple Mode**.
+
+## 12. Connect Claude (optional)
 
 See **Claude connector** in the [README](../README.md).
 
@@ -103,3 +112,4 @@ See **Claude connector** in the [README](../README.md).
 | A screen froze or went black | Menu **Outputs → Restart outputs**. The live slide comes back. |
 | The app crashed | Run `npm start` again. The next upcoming service loads automatically. |
 | DeckLink outputs won't come up | Quit ProPresenter and any other app that uses the DeckLink, then restart outputs. |
+| Lights don't respond | Macros & Looks → MIDI: check that the port is listed and send a test note. Make sure the IAC Driver is online and that ProPresenter isn't also sending on the same notes. |

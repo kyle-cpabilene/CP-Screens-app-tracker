@@ -9,6 +9,8 @@ export interface ApplyResult {
   added: { songs: number; presentations: number; services: number };
   updated: { songs: number; presentations: number };
   media: number;
+  macros: { added: number; kept: number };
+  looks: { added: number; kept: number };
   markdown: string;
 }
 
@@ -17,14 +19,14 @@ export function applyImport(store: LibraryStore, report: ImportReport): ApplyRes
   const songByUuid = new Map(lib.songs.filter((s) => s.source?.uuid).map((s) => [s.source!.uuid!, s]));
   const presByUuid = new Map(lib.presentations.filter((p) => p.source?.uuid).map((p) => [p.source!.uuid!, p]));
   const idMap = new Map<string, string>(); // new id -> existing id
-  const res: ApplyResult = { added: { songs: 0, presentations: 0, services: 0 }, updated: { songs: 0, presentations: 0 }, media: 0, markdown: '' };
+  const res: ApplyResult = { added: { songs: 0, presentations: 0, services: 0 }, updated: { songs: 0, presentations: 0 }, media: 0, macros: { added: 0, kept: 0 }, looks: { added: 0, kept: 0 }, markdown: '' };
 
   for (const s of report.songs) {
     const prev = songByUuid.get(s.source!.uuid!);
     if (prev) {
       idMap.set(s.id, prev.id);
       // Keep edits made in CP Screens (pco link, background), refresh the lyrics.
-      store.save<Song>('songs', { ...s, id: prev.id, pco: prev.pco, background: prev.background ?? s.background });
+      store.save<Song>('songs', { ...s, id: prev.id, pco: prev.pco, background: prev.background ?? s.background, sectionMacros: prev.sectionMacros ?? s.sectionMacros });
       res.updated.songs++;
     } else {
       store.save('songs', s);
@@ -57,6 +59,20 @@ export function applyImport(store: LibraryStore, report: ImportReport): ApplyRes
   store.saveMedia([...media.values()]);
   res.media = media.size;
 
+  // Macros and looks: add new ones; ones imported before keep any changes made in CP Screens.
+  if (report.macros.length || report.looks.length) {
+    const show = store.loadShow();
+    for (const m of report.macros) {
+      if (show.macros.some((x) => x.id === m.id)) res.macros.kept++;
+      else (show.macros.push(m), res.macros.added++);
+    }
+    for (const l of report.looks) {
+      if (show.looks.some((x) => x.id === l.id)) res.looks.kept++;
+      else (show.looks.push(l), res.looks.added++);
+    }
+    store.saveShow(show);
+  }
+
   const noChords = report.songs.filter((s) => !s.sections.some((sec) => sec.slides.some((sl) => sl.some((l) => l.includes('[')))));
   const lines = [
     '# ProPresenter import report',
@@ -66,6 +82,8 @@ export function applyImport(store: LibraryStore, report: ImportReport): ApplyRes
     `- Presentations added: ${res.added.presentations}, updated: ${res.updated.presentations}`,
     `- Services added: ${res.added.services}`,
     `- Media catalog entries: ${res.media}`,
+    `- Macros added: ${res.macros.added}${res.macros.kept ? `, already imported (kept as they are): ${res.macros.kept}` : ''}`,
+    `- Looks added: ${res.looks.added}${res.looks.kept ? `, already imported: ${res.looks.kept}` : ''}`,
     '',
     `## Songs without chords (${noChords.length})`,
     '',

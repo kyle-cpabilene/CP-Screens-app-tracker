@@ -10,23 +10,42 @@ import { buildDeck } from '../core/deck';
 import { newId, normalizeTitle, nowIso } from '../core/ids';
 import { PcoClient, planToService } from '../core/pco';
 import type { LibraryStore } from '../core/store';
-import type { Presentation, Review, Service, ServiceItem, Song } from '../core/types';
+import { describeAction } from '../core/macros';
+import type { Look, Macro, MacroAction, Presentation, Review, Service, ServiceItem, ShowSetup, Song } from '../core/types';
 
 export const LIVE_LOCK = 'live-state.lock';
 
 const review = (summary: string): Review => ({ pending: true, by: 'claude', summary, at: nowIso() });
 
+function readLock(store: LibraryStore): { serviceId?: string; onAir?: boolean; lookId?: string; at?: number } | undefined {
+  try {
+    const s = JSON.parse(fs.readFileSync(path.join(store.dir, LIVE_LOCK), 'utf8'));
+    return s.at && Date.now() - s.at < 3 * 3600_000 ? s : undefined;
+  } catch {
+    return undefined; // app not running
+  }
+}
+
 /** The app writes this file while a service is on air. */
 export function onAirServiceId(store: LibraryStore): string | undefined {
-  const f = path.join(store.dir, LIVE_LOCK);
-  try {
-    const s = JSON.parse(fs.readFileSync(f, 'utf8')) as { serviceId?: string; onAir?: boolean; at?: number };
-    if (s.onAir && s.at && Date.now() - s.at < 3 * 3600_000) return s.serviceId;
-  } catch {
-    /* app not running or nothing live */
-  }
-  return undefined;
+  const s = readLock(store);
+  return s?.onAir ? s.serviceId : undefined;
 }
+
+/** The look on the screens right now, while the app runs. */
+export function liveLookId(store: LibraryStore): string | undefined {
+  return readLock(store)?.lookId;
+}
+
+const slideInput = z.object({
+  label: z.string().optional(),
+  text: z.string().optional(),
+  notes: z.string().optional(),
+  lowerThirdTitle: z.string().optional(),
+  lowerThirdSubtitle: z.string().optional(),
+  media: z.string().optional(),
+  macros: z.array(z.string()).optional().describe('Macro names or ids fired when this slide goes live.'),
+});
 
 const itemInput = z.object({
   type: z.enum(['song', 'presentation', 'header', 'media', 'placeholder']).describe('song, presentation (sermon/announcements), header (section title), media (video/image file), placeholder (blank item)'),
@@ -39,6 +58,7 @@ const itemInput = z.object({
   presentationTitle: z.string().optional(),
   media: z.string().optional().describe('Absolute path of a media file on the Mac (see search_media).'),
   notes: z.string().optional(),
+  macros: z.array(z.string()).optional().describe('Macro names or ids fired when the item\'s first slide goes live (see list_looks_and_macros).'),
 });
 type ItemInput = z.infer<typeof itemInput>;
 
@@ -69,8 +89,29 @@ export function makeTools(store: LibraryStore): ToolDef[] {
   const guardLive = (serviceId: string) => {
     if (onAirServiceId(store) === serviceId) throw new Error('That service is on air right now. Changes to it are blocked while it runs. Load another service in CP Screens (or close the app) to unlock it, or make the change by hand in the app.');
   };
+  const show = () => store.loadShow();
+  const macroIds = (names?: string[]): string[] | undefined => {
+    if (!names) return undefined;
+    const all = show().macros;
+    const ids = names.map((n) => {
+      const m = all.find((x) => x.id === n) ?? all.find((x) => normalizeTitle(x.name) === normalizeTitle(n));
+      if (!m) throw new Error(`No macro "${n}". Use list_looks_and_macros, or create it with save_macro.`);
+      return m.id;
+    });
+    return ids.length ? ids : undefined;
+  };
+  const toSlide = (x: z.infer<typeof slideInput>) => ({
+    id: newId(),
+    label: x.label,
+    text: x.text,
+    notes: x.notes,
+    media: x.media,
+    lowerThird: x.lowerThirdTitle ? { title: x.lowerThirdTitle, subtitle: x.lowerThirdSubtitle } : undefined,
+    macroIds: macroIds(x.macros),
+  });
+  const findLook = (s: ShowSetup, idOrName: string) => s.looks.find((l) => l.id === idOrName) ?? s.looks.find((l) => normalizeTitle(l.name) === normalizeTitle(idOrName));
   const toItem = (i: ItemInput): ServiceItem => {
-    const item: ServiceItem = { id: newId(), type: i.type, title: i.title ?? '', order: i.order, key: i.key, notes: i.notes, media: i.media };
+    const item: ServiceItem = { id: newId(), type: i.type, title: i.title ?? '', order: i.order, key: i.key, notes: i.notes, media: i.media, macroIds: macroIds(i.macros) };
     if (i.type === 'song') {
       const song = findSong(i.songId ?? i.songTitle ?? i.title);
       if (!song) throw new Error(`Song "${i.songId ?? i.songTitle ?? i.title}" is not in the library. Create it with create_song first, or use search_songs.`);
@@ -109,6 +150,7 @@ export function makeTools(store: LibraryStore): ToolDef[] {
         presentationId: it.presentationId,
         media: it.media,
         notes: it.notes,
+        macros: it.macroIds?.map((id) => l.show?.macros.find((m) => m.id === id)?.name ?? id),
         slides: deck[i].cues.length,
         problem: deck[i].missing,
       })),
@@ -168,6 +210,7 @@ export function makeTools(store: LibraryStore): ToolDef[] {
         songTitle: z.string().optional(),
         presentationTitle: z.string().optional(),
         media: z.string().optional(),
+        macros: z.array(z.string()).optional().describe('Replaces the item\'s macros (names or ids). [] removes them.'),
       },
       run: ({ service, position, ...patch }) => {
         const s = getService(service);
@@ -189,6 +232,7 @@ export function makeTools(store: LibraryStore): ToolDef[] {
           Object.assign(it, { type: 'presentation', presentationId: p.id });
         }
         if (patch.media) Object.assign(it, { type: 'media', media: patch.media });
+        if (patch.macros) it.macroIds = macroIds(patch.macros);
         return saveService(s, `Claude changed "${it.title}"`);
       },
     },
@@ -296,7 +340,7 @@ export function makeTools(store: LibraryStore): ToolDef[] {
       input: {
         title: z.string(),
         kind: z.enum(['sermon', 'announcement', 'countdown', 'scripture', 'other']),
-        slides: z.array(z.object({ label: z.string().optional(), text: z.string().optional(), notes: z.string().optional(), lowerThirdTitle: z.string().optional(), lowerThirdSubtitle: z.string().optional(), media: z.string().optional() })),
+        slides: z.array(slideInput),
         background: z.string().optional(),
       },
       run: ({ title, kind, slides, background }) => {
@@ -305,7 +349,7 @@ export function makeTools(store: LibraryStore): ToolDef[] {
           title,
           kind,
           background,
-          slides: slides.map((s: any) => ({ id: newId(), label: s.label, text: s.text, notes: s.notes, media: s.media, lowerThird: s.lowerThirdTitle ? { title: s.lowerThirdTitle, subtitle: s.lowerThirdSubtitle } : undefined })),
+          slides: slides.map(toSlide),
           source: { kind: 'claude' },
           review: review('Created by Claude.'),
           updatedAt: nowIso(),
@@ -321,7 +365,7 @@ export function makeTools(store: LibraryStore): ToolDef[] {
         presentation: z.string(),
         title: z.string().optional(),
         kind: z.enum(['sermon', 'announcement', 'countdown', 'scripture', 'other']).optional(),
-        slides: z.array(z.object({ label: z.string().optional(), text: z.string().optional(), notes: z.string().optional(), lowerThirdTitle: z.string().optional(), lowerThirdSubtitle: z.string().optional(), media: z.string().optional() })).optional(),
+        slides: z.array(slideInput).optional(),
       },
       run: ({ presentation, title, kind, slides }) => {
         const p = findPres(presentation);
@@ -330,11 +374,106 @@ export function makeTools(store: LibraryStore): ToolDef[] {
           ...p,
           title: title ?? p.title,
           kind: kind ?? p.kind,
-          slides: slides ? slides.map((s: any) => ({ id: newId(), label: s.label, text: s.text, notes: s.notes, media: s.media, lowerThird: s.lowerThirdTitle ? { title: s.lowerThirdTitle, subtitle: s.lowerThirdSubtitle } : undefined })) : p.slides,
+          slides: slides ? slides.map(toSlide) : p.slides,
           review: review('Changed by Claude.'),
         };
         store.save('presentations', next);
         return { id: next.id, title: next.title, slides: next.slides.length };
+      },
+    },
+    {
+      name: 'list_looks_and_macros',
+      description:
+        'List looks (which layers the Audience, Livestream and Stage screens show) and macros (steps that switch looks, send MIDI to lighting or other gear, clear layers, set the stage message or timer, wait). Shows which look is live and the MIDI output.',
+      input: {},
+      run: () => {
+        const s = show();
+        const lookName = (id: string) => s.looks.find((l) => l.id === id)?.name ?? id;
+        return {
+          liveLook: liveLookId(store),
+          looks: s.looks.map((l) => ({ id: l.id, name: l.name, audience: l.audience, livestream: l.livestream, stage: l.stage, needsReview: !!l.review?.pending })),
+          macros: s.macros.map((m) => ({ id: m.id, name: m.name, steps: m.actions.map((a) => describeAction(a, lookName)), simpleModeButton: !!m.simple, needsReview: !!m.review?.pending })),
+          midiDefaultOutput: s.midi.output ?? '(first available port)',
+        };
+      },
+    },
+    {
+      name: 'save_macro',
+      description:
+        'Create or replace a macro (matched by id or name). Steps run in order: {type:"look", look:"Sermon"}, {type:"midi", kind:"noteOn"|"noteOff"|"cc"|"program", channel:1-16, number:0-127, value?, output?: port name}, {type:"clear", target:"text"|"media"|"all"}, {type:"logo"|"black", on}, {type:"stageMessage", text}, {type:"timer", durationSec, label?}, {type:"wait", ms}. Saving never runs it; only the operator can.',
+      input: {
+        name: z.string(),
+        color: z.string().optional().describe('#rrggbb'),
+        simpleModeButton: z.boolean().optional(),
+        steps: z.array(z.record(z.string(), z.any())),
+      },
+      run: ({ name, color, simpleModeButton, steps }) => {
+        const s = show();
+        const actions: MacroAction[] = (steps as any[]).map((st) => {
+          if (st.type === 'look') {
+            const l = findLook(s, st.look ?? st.lookId ?? '');
+            if (!l) throw new Error(`No look "${st.look ?? st.lookId}".`);
+            return { type: 'look', lookId: l.id };
+          }
+          if (st.type === 'midi') {
+            if (!['noteOn', 'noteOff', 'cc', 'program'].includes(st.kind)) throw new Error('MIDI kind must be noteOn, noteOff, cc or program.');
+            return { type: 'midi', kind: st.kind, channel: Number(st.channel), number: Number(st.number), value: st.value === undefined ? undefined : Number(st.value), output: st.output };
+          }
+          if (['clear', 'logo', 'black', 'stageMessage', 'timer', 'wait'].includes(st.type)) return st as MacroAction;
+          throw new Error(`Unknown step type "${st.type}".`);
+        });
+        const prev = s.macros.find((m) => m.id === name) ?? s.macros.find((m) => normalizeTitle(m.name) === normalizeTitle(name));
+        const m: Macro = { ...prev, id: prev?.id ?? newId(), name: prev && prev.id === name ? prev.name : name, color: color ?? prev?.color, simple: simpleModeButton ?? prev?.simple, actions, review: review(prev ? 'Changed by Claude.' : 'Created by Claude.') };
+        store.saveShow({ ...s, macros: prev ? s.macros.map((x) => (x.id === m.id ? m : x)) : [...s.macros, m] });
+        const lookName = (id: string) => s.looks.find((l) => l.id === id)?.name ?? id;
+        return { id: m.id, name: m.name, steps: m.actions.map((a) => describeAction(a, lookName)) };
+      },
+    },
+    {
+      name: 'save_look',
+      description: 'Create or change a look (matched by id or name). Unspecified layers keep their current value (new looks start from the first look). The look on the screens right now cannot be changed.',
+      input: {
+        name: z.string(),
+        color: z.string().optional(),
+        audience: z.object({ on: z.boolean(), text: z.boolean(), media: z.boolean(), lowerThirds: z.boolean() }).partial().optional(),
+        livestream: z.object({ on: z.boolean(), lyrics: z.boolean(), lowerThirds: z.boolean(), mirrorAudience: z.boolean() }).partial().optional().describe('mirrorAudience sends the full audience picture instead of graphics on the key color'),
+        stage: z.object({ on: z.boolean(), lyrics: z.boolean(), chords: z.boolean(), next: z.boolean(), notes: z.boolean() }).partial().optional(),
+      },
+      run: ({ name, color, audience, livestream, stage }) => {
+        const s = show();
+        const prev = findLook(s, name);
+        if (prev && prev.id === liveLookId(store)) throw new Error(`"${prev.name}" is the live look, so changing it would change the screens. Make a new look instead, or change it in the app.`);
+        const base = prev ?? s.looks[0];
+        const l: Look = {
+          ...base,
+          id: prev?.id ?? newId(),
+          name: prev ? prev.name : name,
+          color: color ?? base.color,
+          audience: { ...base.audience, ...audience },
+          livestream: { ...base.livestream, ...livestream },
+          stage: { ...base.stage, ...stage },
+          source: prev?.source,
+          review: review(prev ? 'Changed by Claude.' : 'Created by Claude.'),
+        };
+        store.saveShow({ ...s, looks: prev ? s.looks.map((x) => (x.id === l.id ? l : x)) : [...s.looks, l] });
+        return l;
+      },
+    },
+    {
+      name: 'set_song_section_macros',
+      description: 'Set the macros fired when a song section starts (e.g. Chorus → "Lights: Chorus"), in every service that uses the song. [] removes them.',
+      input: { song: z.string(), section: z.string(), macros: z.array(z.string()) },
+      run: ({ song, section, macros }) => {
+        const s = findSong(song);
+        if (!s) throw new Error(`Song "${song}" not found.`);
+        const sec = s.sections.find((x) => normalizeTitle(x.name) === normalizeTitle(section));
+        if (!sec) throw new Error(`"${s.title}" has no section "${section}". Sections: ${s.sections.map((x) => x.name).join(', ')}`);
+        const next = { ...(s.sectionMacros ?? {}) };
+        const ids = macroIds(macros);
+        if (ids) next[sec.name] = ids;
+        else delete next[sec.name];
+        store.save('songs', { ...s, sectionMacros: Object.keys(next).length ? next : undefined, review: review(`Claude set macros on ${sec.name}.`) });
+        return { song: s.title, section: sec.name, macros: macros };
       },
     },
     {

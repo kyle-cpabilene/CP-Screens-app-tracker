@@ -8,8 +8,9 @@ import * as path from 'node:path';
 import * as protobuf from 'protobufjs';
 import { tidySectionName } from './chordpro';
 import { newId, nowIso } from './ids';
+import { convertLooks, convertMacros, cueMacroIds } from './ppmacros';
 import { rtfToText } from './rtf';
-import type { MediaEntry, Presentation, PresentationSlide, Service, ServiceItem, Song, SongSection } from './types';
+import type { Look, Macro, MediaEntry, Presentation, PresentationSlide, Service, ServiceItem, Song, SongSection } from './types';
 
 let root: protobuf.Root | null = null;
 
@@ -17,7 +18,7 @@ export function protoRoot(protoDir: string): protobuf.Root {
   if (root) return root;
   const r = new protobuf.Root();
   r.resolvePath = (_origin, target) => (target.startsWith('google/') ? path.join(protoDir, target) : path.join(protoDir, path.basename(target)));
-  r.loadSync([path.join(protoDir, 'presentation.proto'), path.join(protoDir, 'propresenter.proto')], { keepCase: true });
+  r.loadSync(['presentation.proto', 'propresenter.proto', 'macros.proto', 'proworkspace.proto'].map((f) => path.join(protoDir, f)), { keepCase: true });
   r.resolveAll();
   root = r;
   return r;
@@ -27,6 +28,11 @@ const OBJ_OPTS: protobuf.IConversionOptions = { longs: Number, enums: String, de
 
 export function decodePresentation(protoDir: string, bytes: Uint8Array): any {
   const T = protoRoot(protoDir).lookupType('rv.data.Presentation');
+  return T.toObject(T.decode(bytes), OBJ_OPTS);
+}
+
+function decodeAs(protoDir: string, type: string, bytes: Uint8Array): any {
+  const T = protoRoot(protoDir).lookupType(type);
   return T.toObject(T.decode(bytes), OBJ_OPTS);
 }
 
@@ -99,10 +105,11 @@ interface CueInfo {
   text: string; // lines joined with \n, chords inline
   notes?: string;
   media?: string;
+  macroIds: string[];
 }
 
 function cueInfo(cue: any): CueInfo {
-  const info: CueInfo = { uuid: cue.uuid?.string ?? newId(), name: cue.name, text: '' };
+  const info: CueInfo = { uuid: cue.uuid?.string ?? newId(), name: cue.name, text: '', macroIds: cueMacroIds(cue) };
   for (const action of cue.actions ?? []) {
     const ps = action.slide?.presentation;
     if (ps) {
@@ -171,6 +178,8 @@ export function convertPresentation(doc: any, file: string, library = ''): Conve
     const used = new Map<string, number>();
     const nameFor = new Map<string, string>(); // group uuid -> section name
     const sections: SongSection[] = [];
+    const sectionMacros: Record<string, string[]> = {};
+    const lostMacros: string[] = [];
     for (const g of groups) {
       let name = g.name ? tidySectionName(g.name) : 'Verse';
       const n = (used.get(name) ?? 0) + 1;
@@ -182,6 +191,10 @@ export function convertPresentation(doc: any, file: string, library = ''): Conve
         .filter((c): c is CueInfo => !!c && !!c.text.trim())
         .map((c) => c.text.split('\n').map((l) => l.trim()).filter(Boolean));
       if (slides.length) sections.push({ name, slides });
+      // Macros on a section's first slide fire when the section starts; others can't be kept per slide.
+      const groupCues = g.cueIds.map((id) => cues.get(id)).filter((c): c is CueInfo => !!c);
+      if (groupCues[0]?.macroIds.length) sectionMacros[name] = groupCues[0].macroIds;
+      groupCues.slice(1).forEach((c, i) => c.macroIds.length && lostMacros.push(`${name} slide ${i + 2}`));
     }
     const arrangements = arrangementsRaw
       .map((a: any) => ({ name: a.name, order: a.groupIds.map((id: string) => nameFor.get(id)).filter(Boolean) as string[] }))
@@ -201,6 +214,8 @@ export function convertPresentation(doc: any, file: string, library = ''): Conve
       sections,
       arrangements,
       background: background ?? firstMedia,
+      sectionMacros: Object.keys(sectionMacros).length ? sectionMacros : undefined,
+      notes: lostMacros.length ? [`ProPresenter had macros on slides that aren't a section's first slide (${lostMacros.join(', ')}). Attach them to the section or to the service item.`] : undefined,
       source: { kind: 'propresenter', file, uuid },
       review: { pending: true, by: 'propresenter-import', summary: `Imported from ProPresenter${library ? ` (${library})` : ''}.`, at: nowIso() },
       updatedAt: nowIso(),
@@ -219,6 +234,7 @@ export function convertPresentation(doc: any, file: string, library = ''): Conve
     text: c.text ? c.text.replace(/\[[^\]]*\]/g, '') : undefined,
     notes: c.notes,
     media: c.media,
+    macroIds: c.macroIds.length ? c.macroIds : undefined,
   }));
   const lower = `${library} ${title}`.toLowerCase();
   const kind: Presentation['kind'] = /sermon|message/.test(lower) ? 'sermon' : /announce/.test(lower) ? 'announcement' : /countdown/.test(lower) ? 'countdown' : /scripture|bible/.test(lower) ? 'scripture' : 'other';
@@ -289,6 +305,8 @@ export interface ImportReport {
   presentations: Presentation[];
   services: Service[];
   media: MediaEntry[];
+  macros: Macro[];
+  looks: Look[];
   log: string[];
   errors: string[];
 }
@@ -296,7 +314,7 @@ export interface ImportReport {
 /** Read a whole ProPresenter library. Read only. */
 export function importProPresenter(start: string, protoDir: string): ImportReport {
   const ws = findWorkspace(start);
-  const report: ImportReport = { songs: [], presentations: [], services: [], media: [], log: [], errors: [] };
+  const report: ImportReport = { songs: [], presentations: [], services: [], media: [], macros: [], looks: [], log: [], errors: [] };
   if (!ws.libraries) {
     report.errors.push(`No "Libraries" folder found under ${start}. Point the importer at the ProPresenter folder.`);
     return report;
@@ -366,9 +384,40 @@ export function importProPresenter(start: string, protoDir: string): ImportRepor
     seen.set(p, e);
   }
   report.media = [...seen.values()];
+  importShowSetup(ws.root, protoDir, report);
   const missing = report.media.filter((m) => m.sizeBytes === undefined).length;
   report.log.push(`Media files catalogued: ${report.media.length}${missing ? ` (${missing} not found on this computer)` : ''}`);
   return report;
+}
+
+/** Macros and audience looks from <ProPresenter>/Configuration. */
+function importShowSetup(root: string, protoDir: string, report: ImportReport) {
+  const conf = path.join(root, 'Configuration');
+  const macrosFile = path.join(conf, 'Macros');
+  if (fs.existsSync(macrosFile)) {
+    try {
+      const r = convertMacros(decodeAs(protoDir, 'rv.data.MacrosDocument', fs.readFileSync(macrosFile)));
+      report.macros = r.macros;
+      report.log.push(`Macros: ${r.macros.length} (${r.macros.filter((m) => m.actions.some((a) => a.type === 'midi')).length} send MIDI)`);
+      for (const s of r.skipped) report.errors.push(`Macro step not converted: ${s}`);
+    } catch (e) {
+      report.errors.push(`Macros: ${(e as Error).message}`);
+    }
+  } else report.log.push('Macros: none found (no Configuration/Macros file)');
+  const wsFile = path.join(conf, 'Workspace');
+  if (fs.existsSync(wsFile)) {
+    try {
+      report.looks = convertLooks(decodeAs(protoDir, 'rv.data.ProPresenterWorkspace', fs.readFileSync(wsFile)));
+      report.log.push(`Looks: ${report.looks.length}. Check each one on the Macros & Looks tab; ProPresenter's screens don't map one-to-one.`);
+    } catch (e) {
+      report.errors.push(`Looks: ${(e as Error).message}`);
+    }
+  }
+  const known = new Set(report.macros.map((m) => m.id));
+  const missing = new Set<string>();
+  for (const s of report.songs) for (const ids of Object.values(s.sectionMacros ?? {})) ids.forEach((id) => !known.has(id) && missing.add(id));
+  for (const p of report.presentations) for (const sl of p.slides) (sl.macroIds ?? []).forEach((id) => !known.has(id) && missing.add(id));
+  if (missing.size) report.errors.push(`${missing.size} macro(s) used on slides weren't in the macros file.`);
 }
 
 function mediaEntry(p: string, folder: string): MediaEntry {
