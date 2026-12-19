@@ -195,3 +195,4 @@ Answer whatever you can; "not sure" is a fine answer. Questions are in order of 
 - **Booth computer:** Mac mini, M4 chip, 16 GB RAM, 512 GB SSD (Mac only, Apple Silicon).
 - **SDI outputs:** three are used: Audience screen, Stage display, Livestream. The fourth connector is free.
 - **Livestream:** the Livestream SDI goes into an ATEM switcher, which chroma keys it over the cameras. The app draws lower thirds on a solid key color (color to be set in the app). Key+fill on the free 4th connector stays a later option.
+- **Why build it:** to save the cost of commercial presentation software, and to customize it to fit our church's specific needs.
