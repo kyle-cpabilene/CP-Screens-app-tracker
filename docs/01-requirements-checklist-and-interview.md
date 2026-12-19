@@ -186,3 +186,11 @@ Answer whatever you can; "not sure" is a fine answer. Questions are in order of 
 - **SDI only:** the DeckLink outputs SDI, not HDMI. Projectors and TVs usually need an SDI-to-HDMI converter (for example, Blackmagic Micro Converter).
 - **Planning Center:** the Services API exposes service types, plans, items, songs and arrangements (including lyrics, chord charts and sequence), and attachments. That covers schedule import and lyric/chord import.
 - **Original, not a copy:** CP Screens will work the way these apps work, but it won't reuse their names, icons, artwork or exact screen designs.
+
+---
+
+## Answers so far
+
+- **Video card:** Blackmagic DeckLink Duo 2, in a Thunderbolt PCIe chassis.
+- **Booth computer:** Mac mini, M4 chip, 16 GB RAM, 512 GB SSD (Mac only, Apple Silicon).
+- **SDI outputs:** three are used: Audience screen, Stage display, Livestream. The fourth connector is free.
